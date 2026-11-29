@@ -3,7 +3,6 @@
 import * as React from "react";
 import { Bar, BarChart, Cell, XAxis, YAxis } from "recharts";
 import {
-  ArrowLeft,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
@@ -95,6 +94,10 @@ import {
   type StatusTone,
 } from "@/registry/vianova/patterns/status-badge";
 import { Timeline, TimelineItem } from "@/registry/vianova/patterns/timeline";
+import {
+  ToolBandBack,
+  ToolBandTitle,
+} from "@/registry/vianova/patterns/tool-band";
 import { ExportMenu, downloadFile } from "@/registry/vianova/product/export-menu";
 import { SegmentedControl } from "@/registry/vianova/product/segmented-control";
 import {
@@ -543,17 +546,10 @@ function FeedDetail({
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label="Back to feeds"
-        >
-          <ArrowLeft />
-        </Button>
+        <ToolBandBack label="feeds" onClick={onBack} />
         <OperatorMark feed={feed} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-semibold tracking-tight">{feed.name}</h2>
+          <ToolBandTitle>{feed.name}</ToolBandTitle>
           <p className="text-muted-foreground truncate text-xs">
             {standardLabel(feed)} · {vehicleLabel(feed)}
           </p>
@@ -562,7 +558,7 @@ function FeedDetail({
         {feed.status === "pending" ? (
           <ConfirmDialog
             trigger={
-              <Button variant="outline" size="sm">
+              <Button variant="outline">
                 <X data-icon="inline-start" />
                 Cancel request
               </Button>
@@ -576,7 +572,7 @@ function FeedDetail({
           />
         ) : null}
         {feed.status === "rejected" ? (
-          <Button size="sm" onClick={onRequest}>
+          <Button onClick={onRequest}>
             <RotateCcw data-icon="inline-start" />
             Resend request
           </Button>
@@ -1304,7 +1300,6 @@ export function FeedsWorkspace({
               </span>
               <Button
                 variant="outline"
-                size="sm"
                 onClick={check}
                 disabled={checking || status !== "ready"}
               >

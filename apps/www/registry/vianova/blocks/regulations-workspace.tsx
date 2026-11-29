@@ -796,14 +796,14 @@ function RegulationList({
         <TableCard>
           <Table inset>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableRow>
                 <TableHead className="w-28">Rules</TableHead>
                 <TableHead>Name</TableHead>
                 {view.shows("status") ? (
                 <TableHead className="hidden sm:table-cell">Status</TableHead>
                 ) : null}
                 {view.shows("created") ? (
-                <TableHead className="hidden md:table-cell">
+                <TableHead className="hidden lg:table-cell">
                   <button
                     type="button"
                     onClick={() => setSort((s) => (s === "desc" ? "asc" : "desc"))}
@@ -816,7 +816,7 @@ function RegulationList({
                 </TableHead>
                 ) : null}
                 {view.shows("updated") ? (
-                <TableHead className="hidden md:table-cell">Last update</TableHead>
+                <TableHead className="hidden sm:table-cell">Last update</TableHead>
                 ) : null}
                 <TableHead className="w-20">
                   <span className="sr-only">Actions</span>
@@ -923,7 +923,7 @@ function RegulationRow({
       </TableCell>
       ) : null}
       {shows("created") ? (
-      <TableCell className="text-muted-foreground hidden whitespace-nowrap md:table-cell">
+      <TableCell className="text-muted-foreground hidden whitespace-nowrap lg:table-cell">
         <RelativeTime
           iso={reg.createdAt}
           now={LIST_NOW}
@@ -933,7 +933,7 @@ function RegulationRow({
       </TableCell>
       ) : null}
       {shows("updated") ? (
-      <TableCell className="text-muted-foreground hidden whitespace-nowrap md:table-cell">
+      <TableCell className="text-muted-foreground hidden whitespace-nowrap sm:table-cell">
         <RelativeTime
           iso={reg.updatedAt}
           now={LIST_NOW}

@@ -64,7 +64,6 @@
 
 import * as React from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   BellRing,
   Check,
@@ -170,7 +169,11 @@ import {
 import { StatusBadge } from "@/registry/vianova/patterns/status-badge";
 import { TableCard } from "@/registry/vianova/patterns/table-card";
 import { TagInput } from "@/registry/vianova/patterns/tag-input";
-import { ToolBand } from "@/registry/vianova/patterns/tool-band";
+import {
+  ToolBand,
+  ToolBandBack,
+  ToolBandTitle,
+} from "@/registry/vianova/patterns/tool-band";
 import { RuleTypeIcon } from "@/registry/vianova/product/rule-type-icon";
 import { FilterBuilder } from "@/registry/vianova/product/filter-builder";
 import { ZoneDrawMap } from "@/registry/vianova/product/zone-draw-map";
@@ -2751,17 +2754,11 @@ function AlertEditor({
   return (
     <div className="flex min-h-full flex-col lg:h-full lg:min-h-0">
       <ToolBand nav={navSlot}>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Back to alerts"
-          onClick={onClose}
-        >
-          <ArrowLeft />
-        </Button>
-        {/* The band's title, editable in place. An h2 like every other tool's,
-            so the name of the alert is the name of the screen. */}
-        <h2 className="min-w-0 text-base font-semibold tracking-tight">
+        <ToolBandBack label="alerts" onClick={onClose} />
+        {/* The band's title, editable in place. `ToolBandTitle` and not a
+            hand-written h2, so the name of the alert is the name of the screen
+            at exactly the size every other tool's is. */}
+        <ToolBandTitle className="overflow-visible">
           <InlineEdit
             variant="title"
             value={name}
@@ -2772,7 +2769,7 @@ function AlertEditor({
             placeholder="Untitled alert"
             label="alert name"
           />
-        </h2>
+        </ToolBandTitle>
       </ToolBand>
 
       <div className="grid flex-1 lg:min-h-0 lg:grid-cols-[420px_minmax(0,1fr)]">
@@ -3687,7 +3684,7 @@ function AlertList({
               rule is marked Reported device.
             </caption>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableRow>
                 {selecting ? (
                   <TableHead className="w-12">
                     <Checkbox
@@ -4658,7 +4655,7 @@ function RecipientList({
               they get.
             </caption>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableRow>
                 {selecting ? (
                 <TableHead className="w-12">
                   <Checkbox
