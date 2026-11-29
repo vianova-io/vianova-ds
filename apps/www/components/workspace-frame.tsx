@@ -232,10 +232,19 @@ export function WorkspaceFrame({
             />
           </div>
         ) : (
+          /*
+            The ring is INSET, unlike every other control in this file.
+            `size-full` makes the button exactly its holder, and the holder
+            clips -- it has to, to keep the scaled iframe inside the radius.
+            An outside ring on a full-bleed child of a clipping box is a ring
+            sliced on all four sides, which `focus-ring.spec.ts` reported on
+            every block at both viewports. Shrinking the button to make room
+            would shrink the hit area instead; painting inward keeps both.
+          */
           <button
             type="button"
             onClick={() => setMounted(true)}
-            className="flex size-full flex-col items-center justify-center gap-1.5 px-6 text-center text-sm text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+            className="focus-visible:ring-ring/50 flex size-full flex-col items-center justify-center gap-1.5 px-6 text-center text-sm text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:outline-none"
           >
             <Play className="size-5" aria-hidden />
             <span>Load the {active.label.toLowerCase()} preview</span>
