@@ -48,6 +48,7 @@ export function BottomTray({
   snap,
   onSnapChange,
   label,
+  grabberClassName,
   className,
   children,
   ...props
@@ -59,6 +60,16 @@ export function BottomTray({
   onSnapChange: (snap: TraySnap) => void;
   /** Names the grabber for assistive tech: "Data layers", not "panel". */
   label: string;
+  /**
+   * Reshapes the grab strip, for a surface that is only ever touched.
+   *
+   * The strip is 24px tall and as wide as the tray, which is right over a
+   * panel that has its own header and wrong on a field tool: 24px is under
+   * the 44px a thumb needs, and a full-width strip sits on top of whatever
+   * the child puts in its first row. A consumer can make it a taller, narrower
+   * handle here and put controls beside it.
+   */
+  grabberClassName?: string;
 }) {
   const root = React.useRef<HTMLDivElement>(null);
   /** The height under the pointer, in px, while a drag is in progress. */
@@ -189,6 +200,7 @@ export function BottomTray({
           // ancestor, which on a map block is the block itself.
           "focus-visible:ring-ring/50 rounded-t-xl focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:outline-none",
           "active:cursor-grabbing lg:hidden",
+          grabberClassName,
         )}
       >
         <span className="bg-muted-foreground/40 h-1 w-9 rounded-full" />

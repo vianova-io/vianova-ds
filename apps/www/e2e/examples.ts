@@ -72,6 +72,12 @@ export const NON_MAP_BLOCKS: string[] = [
   // the responsive suite measures the sentence too -- the one view here made
   // of inline controls that have to wrap rather than run off a phone.
   "alerts-workspace",
+  // Built around a map, but not the map workspace's shape: no toolbar and no
+  // floating panels. Below lg it is a map under a sheet, from lg a map over a
+  // table. It IS in LIST_DETAIL_BLOCKS: a row of the sheet, or a case number
+  // in the table, opens a report, so the responsive suite measures that too.
+  // Its own flows are driven by control-workspace.spec.ts.
+  "control-workspace",
 ];
 
 /**

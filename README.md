@@ -191,6 +191,12 @@ control above the floor at any width — `regulations-workspace` and
 `reports-workspace` — are list-and-detail screens whose row actions and links
 are 20px text buttons.
 
+`control-workspace` was added after this census. Below its 1024px switch it is
+a map under a sheet and holds 44px on every control, which
+`touch-target-floor.spec.ts` enforces on a phone and on a tablet in portrait.
+From 1024px it follows the ladder and grows to 44px on a coarse pointer; that
+layout has not been counted here.
+
 The recurring shapes, by `data-slot`, across all three viewports:
 
 | Shape | Instances | Tap range | Median |

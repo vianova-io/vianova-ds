@@ -77,6 +77,7 @@ const BLOCK_TITLES: Record<string, string> = {
   "reports-workspace": "Reports workspace",
   "regulations-workspace": "Regulations workspace",
   "alerts-workspace": "Alerts workspace",
+  "control-workspace": "Control workspace",
   "feeds-workspace": "Feeds workspace",
   "citizen-workspace": "Citizen Platform workspace",
 };
