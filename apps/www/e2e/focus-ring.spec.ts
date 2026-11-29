@@ -39,6 +39,30 @@ async function auditPage(page: Page, url: string): Promise<Clip[]> {
   await page.goto(url);
   await settle(page);
 
+  /**
+   * Measure the ring at rest, not on its way in.
+   *
+   * Rings are drawn with Tailwind `ring-*`, which is a box-shadow spread, and
+   * controls that carry `transition: all` animate it from 0 to full over
+   * 150ms. This file presses Tab and evaluates a few milliseconds later, so
+   * it was reading a fraction of the ring: the zone-picker draw tools
+   * measured 0.086px of reach against a real 3px, and their clipped ring --
+   * 3.0px of 3, flush against a scrolling panel -- passed as a result.
+   *
+   * It did not fail cleanly either. Sampling landed over the 0.5px tolerance
+   * about once in forty runs, which reads as a flaky test rather than the
+   * standing defect it was.
+   *
+   * Freezing transitions is the fix rather than waiting them out: 80 tab
+   * stops per page times 150ms is twenty minutes of sleeping across the
+   * suite, and a ring that has finished arriving is the thing this file is
+   * about anyway.
+   */
+  await page.addStyleTag({
+    content:
+      "*, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }",
+  });
+
   const found: Clip[] = [];
   const seen = new Set<string>();
   let first: string | null = null;

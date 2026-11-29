@@ -1409,7 +1409,20 @@ function DrawToolGrid({
              Hence 10 and 12 in light. Dark starts from `#2dd4bf` on near
              black at 8.4:1 and can afford 15 and 25, which it needs -- the
              same 10% that reads clearly on white is invisible on `#09090b`. */
-          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/12 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/15 dark:aria-pressed:hover:bg-primary/25 min-w-0 justify-start"
+          /* The ring is painted inward here, unlike `Button` everywhere
+             else. This grid is the first thing in a `floating-panel-body`,
+             which scrolls and therefore clips, and the top row sits flush
+             against that scrollport -- measured gap 0.000px. An outside ring
+             on a control with no room is a ring cut to nothing: at rest the
+             top and left were clipped by 3.0px of 3px.
+
+             `focus-ring.spec.ts` did not report it, because these buttons
+             carry a 150ms transition and the audit measured the ring a few
+             milliseconds after Tab, reading 0.086px of reach instead of 3.
+             The audit now freezes transitions, so the next one of these is
+             caught the first time rather than on the run that happens to
+             sample late. */
+          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/12 dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/15 dark:aria-pressed:hover:bg-primary/25 min-w-0 justify-start focus-visible:ring-inset"
           onClick={() => onPick(value === t.value ? null : t.value)}
         >
           <t.Icon data-icon="inline-start" />
