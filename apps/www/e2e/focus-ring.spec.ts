@@ -251,12 +251,29 @@ test.describe("focus rings", () => {
    *
    * Set here rather than on the project so the 96 example baselines, which are
    * fullPage at 900px, keep reproducing.
+   *
+   * They also get their own time budget, and only they do. An example is a
+   * handful of controls and is done in a second or two. A block is a whole
+   * workspace: the crawl presses Tab up to MAX_STOPS times and measures every
+   * stop, and on a CI runner the largest ones -- alerts and map, on desktop --
+   * take 19s on a good day and 32s on a slow one. Playwright's default is 30s,
+   * so those two were failing by running out of time, twice in a row, with not
+   * one ring clipped. A timeout is not a finding about focus rings, and it
+   * must not be able to pass for one.
+   *
+   * Three times the default: room for a slow runner and for the next
+   * workspace, and still short enough that a crawl which has genuinely hung
+   * is reported as that. Nothing here is skipped and no assertion is softer;
+   * the examples above keep the default.
    */
+  const BLOCK_TIMEOUT = 90_000;
+
   for (const [label, viewport] of [
     ["desktop", { width: 1280, height: 900 }],
     ["phone", { width: 390, height: 844 }],
   ] as const) {
     test.describe(label, () => {
+      test.describe.configure({ timeout: BLOCK_TIMEOUT });
       test.use({ viewport });
       for (const block of BLOCKS)
         test(`block ${block} draws every focus ring in full`, ({ page }) =>

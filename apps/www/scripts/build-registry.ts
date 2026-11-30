@@ -79,6 +79,7 @@ const BLOCK_TITLES: Record<string, string> = {
   "alerts-workspace": "Alerts workspace",
   "feeds-workspace": "Feeds workspace",
   "citizen-workspace": "Citizen Platform workspace",
+  "operator-response-times-workspace": "Operator response times workspace",
 };
 
 const titleCase = (name: string) =>
