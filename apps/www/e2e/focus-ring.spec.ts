@@ -50,6 +50,29 @@ async function auditPage(page: Page, url: string): Promise<Clip[]> {
       const el = document.activeElement as HTMLElement | null;
       if (!el || el === document.body || el === document.documentElement) return null;
 
+      // Measure the ring as it comes to rest, not as it is growing.
+      //
+      // Nearly every control here carries `transition-all` or a box-shadow
+      // transition, so a ring does not appear at 3px: it grows there over
+      // about 150ms. Read the moment Tab is pressed it measured 0.09px, at
+      // 40ms 1.38px, at 120ms 2.98px. Under TOLERANCE, that is a ring flush
+      // against a scrollport reported as untouched -- and whether it was
+      // caught depended on how slow the machine was, which is how
+      // zone-picker-drawing failed on one CI runner as "clipped by 0.5px" and
+      // passed on the next with 3px of ring cut off both times.
+      //
+      // Finished, not waited for. 150ms a stop is twelve seconds a block,
+      // on crawls that already take thirty; `finish()` jumps a transition to
+      // its end state in no time at all, and the end state is the thing a
+      // keyboard user looks at. Asking for the animations also flushes
+      // style, so a transition Tab has only just started is in the list.
+      //
+      // Transitions only. A spinner or a pulsing skeleton runs for ever and
+      // `finish()` throws on those, and neither has ever drawn a focus ring.
+      for (const animation of document.getAnimations()) {
+        if (animation instanceof CSSTransition) animation.finish();
+      }
+
       // Identity, not appearance: two ghost icon buttons with identical markup
       // are still two stops. Comparing descriptions ended the sweep early.
       const KEY = "vnFocusStop";

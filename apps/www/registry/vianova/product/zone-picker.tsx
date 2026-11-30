@@ -2193,21 +2193,39 @@ export function ZoneDraftPanel({
         </span>
       </FloatingPanelHeader>
       <FloatingPanelBody>
-        {/* Above the drafts, not below: the tools are what the session is
-            for, and the list underneath grows as they are used. */}
-        <DrawToolGrid value={tool} onPick={onToolChange} className="shrink-0" />
-        {/* No heading: the tray's own header already says "Drawn zones" and
-            counts them, and saying it again one line below would be the
-            louder mistake. */}
-        <ZoneDraftList
-          heading={false}
-          tool={tool}
-          drafts={drafts}
-          focusId={focusId}
-          onRename={onRename}
-          onRemove={onRemove}
-          onPreviewChange={onPreviewChange}
-        />
+        {/* p-2 is room for a focus ring, and it is also the margin this
+            content never had. The body scrolls, so it clips whatever is
+            drawn outside it -- and with nothing between the tools and its
+            edge, Polygon sat in the top-left corner of the scrollport with
+            3px of its ring cut off above and to the left, Circle the same on
+            the right, and every draft card ran into the panel's own border.
+
+            The same `p-2` the map workspace gives its panel bodies, for the
+            same reason, and it lines the tools up with the header's own
+            `p-2`. On a wrapper and not on the body: `FloatingPanelBody`
+            puts its `className` on an outer box, so padding passed to it
+            would sit outside the scrollport and clear nothing. */}
+        <div className="p-2">
+          {/* Above the drafts, not below: the tools are what the session is
+              for, and the list underneath grows as they are used. */}
+          <DrawToolGrid
+            value={tool}
+            onPick={onToolChange}
+            className="shrink-0"
+          />
+          {/* No heading: the tray's own header already says "Drawn zones" and
+              counts them, and saying it again one line below would be the
+              louder mistake. */}
+          <ZoneDraftList
+            heading={false}
+            tool={tool}
+            drafts={drafts}
+            focusId={focusId}
+            onRename={onRename}
+            onRemove={onRemove}
+            onPreviewChange={onPreviewChange}
+          />
+        </div>
       </FloatingPanelBody>
       <div className="mt-auto flex flex-row justify-end gap-2 border-t p-4">
         <Button variant="outline" onClick={onCancel}>
