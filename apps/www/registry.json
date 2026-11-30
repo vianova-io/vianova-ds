@@ -620,6 +620,58 @@
       }
     },
     {
+      "name": "control-workspace",
+      "type": "registry:block",
+      "title": "Control workspace",
+      "description": "Control workspace layout, composed from Vianova components.",
+      "dependencies": [
+        "lucide-react",
+        "maplibre-gl"
+      ],
+      "registryDependencies": [
+        "@vianova/bottom-tray",
+        "@vianova/button",
+        "@vianova/category-badge",
+        "@vianova/category-style",
+        "@vianova/checkbox",
+        "@vianova/css-color",
+        "@vianova/dialog",
+        "@vianova/dropdown-menu",
+        "@vianova/empty",
+        "@vianova/field",
+        "@vianova/input",
+        "@vianova/map-canvas",
+        "@vianova/native-select",
+        "@vianova/radio-group",
+        "@vianova/rule-type-icon",
+        "@vianova/sample-datasets",
+        "@vianova/sample-regulations",
+        "@vianova/segmented-control",
+        "@vianova/selection-bar",
+        "@vianova/skeleton",
+        "@vianova/spinner",
+        "@vianova/status-badge",
+        "@vianova/table",
+        "@vianova/table-card",
+        "@vianova/textarea",
+        "@vianova/timeline",
+        "@vianova/toggle",
+        "@vianova/tool-band",
+        "@vianova/use-category-point-layer",
+        "@vianova/utils",
+        "@vianova/zone-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/blocks/control-workspace.tsx",
+          "type": "registry:block"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
       "name": "dashboard-workspace",
       "type": "registry:block",
       "title": "Dashboard workspace",

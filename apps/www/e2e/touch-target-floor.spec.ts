@@ -74,8 +74,12 @@ const TOUCH_FLOOR = 44;
  * `size-11` because it is never anything but touched -- and it is the only
  * block in the registry that clears 44px on every control today. It is in here
  * so that stays true, not because it is the only place that should be.
+ *
+ * `control-workspace` is the field tool. Both viewports here are below its
+ * 1024px switch, where it is a map under a sheet and every control is 44px.
+ * Its desktop layout keeps the ladder and is not measured by this floor.
  */
-const TOUCH_SIZED = ["citizen-workspace"];
+const TOUCH_SIZED = ["citizen-workspace", "control-workspace"];
 
 /**
  * The one control under the AA floor, recorded rather than excused.
@@ -126,6 +130,7 @@ type Target = {
   clash: string | null;
   scoped: boolean;
   skipped: "occluded" | "clipped" | null;
+  inline: boolean;
 };
 
 /**
@@ -328,7 +333,13 @@ test.describe("touch targets", () => {
           const scoped = targets.filter((t) => t.scoped && !t.skipped);
           expect(scoped.length, `no controls found in ${block}`).toBeGreaterThan(0);
 
-          const small = scoped.filter((t) => Math.min(t.hit.w, t.hit.h) < TOUCH_FLOOR);
+          // A link inside a line of text is the one thing left out, as 2.5.8
+          // leaves it out: its height is the text's. On these surfaces that
+          // is the map's tile attribution, which is the provider's credit and
+          // not a control of ours to resize.
+          const small = scoped.filter(
+            (t) => !t.inline && Math.min(t.hit.w, t.hit.h) < TOUCH_FLOOR,
+          );
           expect(
             small.map(describeTarget),
             small.length

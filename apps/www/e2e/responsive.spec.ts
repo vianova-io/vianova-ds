@@ -674,12 +674,12 @@ for (const block of NON_MAP_BLOCKS) {
 
         for (const view of views) {
           // A card in the data hub, a name in the reports, regulations or
-          // alerts table.
+          // alerts table, a case in Control.
           if (view === "dataset") {
             // The data hub's cards arrive after the page does.
             const first = root
               .locator(
-                "ul button, [data-slot=report-link], [data-slot=regulation-link], [data-slot=alert-open-link]",
+                "ul button, [data-slot=report-link], [data-slot=regulation-link], [data-slot=alert-open-link], [data-slot=control-report-link]",
               )
               .first();
             await first.waitFor();
