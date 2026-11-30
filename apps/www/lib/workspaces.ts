@@ -20,6 +20,8 @@ export const WORKSPACE_ORDER = [
   "reports-workspace",
   "regulations-workspace",
   "alerts-workspace",
+  "control-workspace",
+  "operator-response-times-workspace",
   "feeds-workspace",
 ];
 

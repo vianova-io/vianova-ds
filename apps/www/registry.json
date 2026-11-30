@@ -691,6 +691,58 @@
       }
     },
     {
+      "name": "control-workspace",
+      "type": "registry:block",
+      "title": "Control workspace",
+      "description": "Control workspace layout, composed from Vianova components.",
+      "dependencies": [
+        "lucide-react",
+        "maplibre-gl"
+      ],
+      "registryDependencies": [
+        "@vianova/bottom-tray",
+        "@vianova/button",
+        "@vianova/category-badge",
+        "@vianova/category-style",
+        "@vianova/checkbox",
+        "@vianova/css-color",
+        "@vianova/dialog",
+        "@vianova/dropdown-menu",
+        "@vianova/empty",
+        "@vianova/field",
+        "@vianova/input",
+        "@vianova/map-canvas",
+        "@vianova/native-select",
+        "@vianova/radio-group",
+        "@vianova/rule-type-icon",
+        "@vianova/sample-datasets",
+        "@vianova/sample-regulations",
+        "@vianova/segmented-control",
+        "@vianova/selection-bar",
+        "@vianova/skeleton",
+        "@vianova/spinner",
+        "@vianova/status-badge",
+        "@vianova/table",
+        "@vianova/table-card",
+        "@vianova/textarea",
+        "@vianova/timeline",
+        "@vianova/toggle",
+        "@vianova/tool-band",
+        "@vianova/use-category-point-layer",
+        "@vianova/utils",
+        "@vianova/zone-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/blocks/control-workspace.tsx",
+          "type": "registry:block"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
       "name": "dashboard-workspace",
       "type": "registry:block",
       "title": "Dashboard workspace",
@@ -906,6 +958,49 @@
       "files": [
         {
           "path": "registry/vianova/blocks/map-workspace.tsx",
+          "type": "registry:block"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "operator-response-times-workspace",
+      "type": "registry:block",
+      "title": "Operator response times workspace",
+      "description": "Operator response times workspace layout, composed from Vianova components.",
+      "dependencies": [
+        "lucide-react",
+        "recharts"
+      ],
+      "registryDependencies": [
+        "@vianova/alert",
+        "@vianova/button",
+        "@vianova/category-badge",
+        "@vianova/category-style",
+        "@vianova/chart",
+        "@vianova/dialog",
+        "@vianova/empty",
+        "@vianova/input",
+        "@vianova/native-select",
+        "@vianova/ranked-bars",
+        "@vianova/sample-datasets",
+        "@vianova/sample-regulations",
+        "@vianova/segmented-control",
+        "@vianova/select",
+        "@vianova/skeleton",
+        "@vianova/stat-tile",
+        "@vianova/status-badge",
+        "@vianova/table",
+        "@vianova/table-card",
+        "@vianova/tool-band",
+        "@vianova/tooltip",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/blocks/operator-response-times-workspace.tsx",
           "type": "registry:block"
         }
       ],
