@@ -67,6 +67,10 @@ export const NON_MAP_BLOCKS: string[] = [
   // a detail view, because the product decision is download-only. The
   // "dataset" step would wait for a detail link that is deliberately absent.
   "reports-workspace",
+  // Figures, a table and a chart; no map anywhere, and nothing to drill into:
+  // a number here is answered by the reports in Control, not by a detail view
+  // of its own. Kept out of LIST_DETAIL_BLOCKS for that reason.
+  "operator-response-times-workspace",
   // A list, a second list behind a tab, and an editor that is one sentence;
   // no map anywhere. It IS in LIST_DETAIL_BLOCKS: a name opens the editor, so
   // the responsive suite measures the sentence too -- the one view here made
@@ -79,7 +83,11 @@ export const NON_MAP_BLOCKS: string[] = [
  * The responsive suite measures both views; a block that has only the one is
  * measured once rather than waiting forever for a row that never arrives.
  */
-const NO_DETAIL_VIEW = ["citizen-workspace", "reports-workspace"];
+const NO_DETAIL_VIEW = [
+  "citizen-workspace",
+  "reports-workspace",
+  "operator-response-times-workspace",
+];
 
 export const LIST_DETAIL_BLOCKS: string[] = NON_MAP_BLOCKS.filter(
   (b) => !NO_DETAIL_VIEW.includes(b),
