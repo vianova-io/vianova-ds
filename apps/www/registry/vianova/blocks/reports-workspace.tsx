@@ -954,7 +954,7 @@ export function ReportsWorkspace({
                   Reports in {scope}, newest first, pinned reports on top.
                 </caption>
                 <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                  <TableRow>
                     {selecting ? (
                     <TableHead className="w-12">
                       <Checkbox
@@ -975,7 +975,9 @@ export function ReportsWorkspace({
                     {view.shows("created") ? (
                     <TableHead className="w-28">Created</TableHead>
                     ) : null}
-                    <TableHead className="w-32 text-right">Actions</TableHead>
+                    <TableHead className="w-32 text-right">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

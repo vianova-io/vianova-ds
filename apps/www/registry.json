@@ -715,6 +715,7 @@
         "@vianova/table-settings",
         "@vianova/textarea",
         "@vianova/toggle-group",
+        "@vianova/tool-band",
         "@vianova/tooltip",
         "@vianova/trip-report",
         "@vianova/use-mobile",
@@ -764,6 +765,7 @@
         "@vianova/tabs",
         "@vianova/textarea",
         "@vianova/toggle-group",
+        "@vianova/tool-band",
         "@vianova/use-category-point-layer",
         "@vianova/use-category-shape-layer",
         "@vianova/use-color-scheme",
@@ -814,6 +816,7 @@
         "@vianova/tabs",
         "@vianova/textarea",
         "@vianova/timeline",
+        "@vianova/tool-band",
         "@vianova/utils"
       ],
       "files": [
@@ -4371,7 +4374,12 @@
       "categories": [
         "Patterns"
       ],
+      "dependencies": [
+        "lucide-react"
+      ],
       "registryDependencies": [
+        "@vianova/button",
+        "@vianova/tooltip",
         "@vianova/utils"
       ],
       "files": [

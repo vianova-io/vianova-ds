@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   Calendar,
@@ -159,6 +158,10 @@ import {
 } from "@/registry/vianova/patterns/table-settings";
 import { TableCard } from "@/registry/vianova/patterns/table-card";
 import { InlineEdit } from "@/registry/vianova/patterns/inline-edit";
+import {
+  ToolBandBack,
+  ToolBandTitle,
+} from "@/registry/vianova/patterns/tool-band";
 import { ActivityHeatmap } from "@/registry/vianova/product/activity-heatmap";
 import { downloadFile, toCsv } from "@/registry/vianova/product/export-menu";
 import {
@@ -4868,25 +4871,13 @@ function ReportView({
   return (
     <div className="space-y-4 p-4 md:p-6">
       <header className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label="Back to dashboards"
-        >
-          <ArrowLeft />
-        </Button>
+        <ToolBandBack label="dashboards" onClick={onBack} />
         {/* The page's heading, renamed in place: text until it is clicked.
-            A role rather than an <h2>, which may not hold the edit's block
-            elements. An emptied name keeps the old one. */}
-        <div
-          role="heading"
-          // As the list's "Dashboards": one level under the page's own title.
-          aria-level={2}
-          // At least 12rem, so on a phone the actions wrap under the name
-          // rather than cut it to a few letters.
-          className="min-w-[min(12rem,100%)] flex-1 text-xl font-semibold tracking-tight"
-        >
+            `ToolBandTitle` carries the size — it was `text-xl` here and
+            `text-base` on the list, so the row grew as you opened a
+            dashboard. At least 12rem, so on a phone the actions wrap under
+            the name rather than cut it to a few letters. */}
+        <ToolBandTitle className="min-w-[min(12rem,100%)] flex-1 overflow-visible">
           <InlineEdit
             variant="title"
             label="dashboard name"
@@ -4899,7 +4890,7 @@ function ReportView({
             // the start of a line, so the hover box clears the button.
             className="ml-0 max-w-xl"
           />
-        </div>
+        </ToolBandTitle>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {/* V2: this used to insert a widget. It now only takes you to the
               first free cell, which is why the cell explains itself when you
@@ -5064,7 +5055,7 @@ function ReportList({
           </p>
         </div>
         <Button onClick={onCreate}>
-          <FilePlus2 data-icon="inline-start" />
+          <Plus data-icon="inline-start" />
           Create dashboard
         </Button>
       </header>
@@ -5140,7 +5131,7 @@ function ReportList({
               </Button>
             ) : (
               <Button onClick={onCreate}>
-                <FilePlus2 data-icon="inline-start" />
+                <Plus data-icon="inline-start" />
                 Create dashboard
               </Button>
             )}
@@ -5150,7 +5141,7 @@ function ReportList({
         <TableCard>
           <Table inset>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableRow>
                 {selecting ? (
                   <TableHead className="w-12">
                     <Checkbox
@@ -5192,7 +5183,9 @@ function ReportList({
                 {view.shows("updated") ? (
                 <TableHead>Last update</TableHead>
                 ) : null}
-                <TableHead className="w-24">Actions</TableHead>
+                <TableHead className="w-32 text-right">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -5249,7 +5242,7 @@ function ReportList({
                   </TableCell>
                   ) : null}
                   <TableCell>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center justify-end gap-0.5">
                       <Button
                         variant="ghost"
                         size="icon-sm"

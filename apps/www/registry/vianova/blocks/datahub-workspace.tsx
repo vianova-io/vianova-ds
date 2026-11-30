@@ -4,7 +4,6 @@ import * as React from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   Calendar,
@@ -101,6 +100,10 @@ import {
   type CategoryShape,
 } from "@/registry/vianova/hooks/use-category-shape-layer";
 import { InlineEdit } from "@/registry/vianova/patterns/inline-edit";
+import {
+  ToolBandBack,
+  ToolBandTitle,
+} from "@/registry/vianova/patterns/tool-band";
 import {
   CATEGORY_PALETTE,
   DEFAULT_LOGO_ZOOM,
@@ -957,17 +960,8 @@ function DatasetDetail({
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
       <div className="flex items-center gap-3">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          onClick={onBack}
-          aria-label="Back to data"
-        >
-          <ArrowLeft />
-        </Button>
-        <h2 className="truncate text-lg font-semibold tracking-tight">
-          {dataset.title}
-        </h2>
+        <ToolBandBack label="data" onClick={onBack} />
+        <ToolBandTitle>{dataset.title}</ToolBandTitle>
       </div>
 
       {saveFailed ? (
