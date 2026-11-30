@@ -3723,7 +3723,21 @@ export function ControlWorkspace({
               </SelectionBar>
             ) : null}
 
-            <div data-slot="control-table" className="min-h-0 flex-1 overflow-auto">
+            <div
+              data-slot="control-table"
+              /*
+                The table scrolls inside this box, and the box clips. Tabbing to
+                a row at either edge scrolls it in flush, which cuts the 3px
+                ring of whatever was focused -- and the row actions are taller
+                than the case link, so a margin on the link alone left theirs
+                cut. Scroll padding is the one place that covers every control
+                in every table here: 4px at the bottom for the ring, and the
+                header's height at the top, so a row tabbed back to is not
+                left underneath the sticky header. The padding gives the last
+                row the same room once the table is scrolled to its end.
+              */
+              className="min-h-0 flex-1 scroll-pt-12 scroll-pb-1 overflow-auto pb-1"
+            >
               {table === "reports" ? (
                 (listBody ?? (
                   <Table>
@@ -3776,9 +3790,7 @@ export function ControlWorkspace({
                               <button
                                 type="button"
                                 data-slot="control-report-link"
-                                // scroll-m-1: tabbing to a row at the edge of the table scrolls
-                                // it in with room for its ring, which the table would clip.
-                                className="focus-visible:ring-ring/50 scroll-m-1 rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
+                                className="focus-visible:ring-ring/50 rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px]"
                                 onClick={() => openReport(r.id, true)}
                               >
                                 {r.caseNumber}
