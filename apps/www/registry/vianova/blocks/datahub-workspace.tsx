@@ -111,6 +111,7 @@ import {
   type CategoryStyle,
 } from "@/registry/vianova/lib/category-style";
 import {
+  cellNumber,
   inferColumns,
   parseCsv,
   type ColumnType,
@@ -795,11 +796,35 @@ function PreviewTable({ dataset }: { dataset: Dataset }) {
   const sorted = React.useMemo(() => {
     if (!sort) return rows;
     const sortType = dataset.columns[sort.index]?.type;
-    const numeric = sortType === "number" || sortType === "id";
+    const cellAt = (row: string[]) => row[sort.index] ?? "";
+    /*
+     * Numeric when the VALUES are numbers, not merely when the type says so.
+     *
+     * `inferColumns` gives a column the `id` type from its NAME, so a
+     * `trip_id` full of UUIDs is an id column -- and `Number(uuid) -
+     * Number(uuid)` is NaN, which makes every pair compare equal and leaves
+     * the rows exactly where they started while `aria-sort` cycles as though
+     * they had moved. Decided once over the whole column rather than per
+     * pair, so the comparison stays transitive on a column that mixes the two.
+     *
+     * Everything else compares as text. Right for a category, and right for a
+     * timestamp too, while the values are ISO-8601 -- which is all the
+     * `TIMESTAMP` pattern in lib/csv.ts admits as one.
+     */
+    const parsed =
+      sortType === "number" || sortType === "id"
+        ? rows.map((row) => cellNumber(cellAt(row)))
+        : null;
+    const numeric =
+      parsed !== null &&
+      parsed.some((n) => n !== null) &&
+      parsed.every((n, i) => n !== null || cellAt(rows[i]!).trim() === "");
     return [...rows].sort((a, b) => {
-      const x = a[sort.index] ?? "";
-      const y = b[sort.index] ?? "";
-      const cmp = numeric ? Number(x) - Number(y) : x.localeCompare(y);
+      const x = cellAt(a);
+      const y = cellAt(b);
+      const cmp = numeric
+        ? (cellNumber(x) ?? 0) - (cellNumber(y) ?? 0)
+        : x.localeCompare(y);
       return sort.dir === "asc" ? cmp : -cmp;
     });
   }, [rows, sort, dataset.columns]);
