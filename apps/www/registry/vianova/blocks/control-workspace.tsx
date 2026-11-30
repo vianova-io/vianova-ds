@@ -972,7 +972,7 @@ function LayerMark({ layer }: { layer: ControlLayer }) {
     return <span aria-hidden className="bg-destructive ring-background size-3 rounded-full ring-2" />;
   if (layer === "infringements")
     return (
-      <span aria-hidden className="border-destructive bg-background size-3 rounded-full border-[2.5px]" />
+      <span aria-hidden className="border-destructive-ink bg-background size-3 rounded-full border-[2.5px]" />
     );
   if (layer === "vehicles")
     return <span aria-hidden className="bg-muted-foreground size-2.5 rounded-full" />;
@@ -1044,7 +1044,7 @@ function Chip({
       onPressedChange={onPressedChange}
       className={cn(
         "h-11 shrink-0 gap-1.5 rounded-full px-3.5 lg:h-8 lg:px-3 lg:pointer-coarse:h-11",
-        "aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-foreground",
+        "aria-pressed:border-primary-ink aria-pressed:bg-primary-ink/10 aria-pressed:text-foreground",
         className,
       )}
     >
@@ -2240,7 +2240,7 @@ function ReportActionBar({
       {can.remove ? (
         <Button
           variant="outline"
-          className={cn("text-destructive", TOUCH, report.status !== "pending_review" && "flex-1")}
+          className={cn("text-destructive-ink", TOUCH, report.status !== "pending_review" && "flex-1")}
           onClick={() => onMode("delete")}
         >
           Delete
