@@ -985,6 +985,7 @@
         "@vianova/table",
         "@vianova/table-card",
         "@vianova/table-settings",
+        "@vianova/tool-band",
         "@vianova/use-category-shape-layer",
         "@vianova/utils",
         "@vianova/zone-picker"
@@ -1024,6 +1025,7 @@
         "@vianova/table-card",
         "@vianova/table-settings",
         "@vianova/toggle",
+        "@vianova/tool-band",
         "@vianova/tooltip",
         "@vianova/utils"
       ],

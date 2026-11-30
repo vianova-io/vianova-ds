@@ -95,6 +95,7 @@ import {
 } from "@/registry/vianova/patterns/status-badge";
 import { Timeline, TimelineItem } from "@/registry/vianova/patterns/timeline";
 import {
+  ToolBand,
   ToolBandBack,
   ToolBandTitle,
 } from "@/registry/vianova/patterns/tool-band";
@@ -509,11 +510,17 @@ function RecordsChart({ feed }: { feed: Feed }) {
 }
 
 function FeedDetail({
+  navSlot,
   feed,
   onBack,
   onRequest,
   onCancelRequest,
 }: {
+  /**
+   * The shell's own control. The band draws it on every screen of the tool,
+   * so opening a feed does not take away the way out of the tool.
+   */
+  navSlot?: React.ReactNode;
   feed: Feed;
   onBack: () => void;
   onRequest: () => void;
@@ -544,8 +551,42 @@ function FeedDetail({
   );
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <>
+      {/* The feed's own row is the tool's first row, not a heading inside the
+          measure: the name of what you opened, the way back to the list, and
+          the two things you can do about this feed's state. The standard and
+          the vehicle stay under the name — they identify the feed rather than
+          describe the tool, so they are not the description the band drops. */}
+      <ToolBand
+        nav={navSlot}
+        actions={
+          <>
+            <FeedStatusBadge health={health} />
+            {feed.status === "pending" ? (
+              <ConfirmDialog
+                trigger={
+                  <Button variant="outline">
+                    <X data-icon="inline-start" />
+                    Cancel request
+                  </Button>
+                }
+                title={`Cancel your request to ${feed.operator}?`}
+                description="The operator will be told you no longer need this feed. You can request it again later."
+                confirmLabel="Cancel request"
+                cancelLabel="Keep request"
+                destructive
+                onConfirm={onCancelRequest}
+              />
+            ) : null}
+            {feed.status === "rejected" ? (
+              <Button onClick={onRequest}>
+                <RotateCcw data-icon="inline-start" />
+                Resend request
+              </Button>
+            ) : null}
+          </>
+        }
+      >
         <ToolBandBack label="feeds" onClick={onBack} />
         <OperatorMark feed={feed} />
         <div className="min-w-0 flex-1">
@@ -554,257 +595,235 @@ function FeedDetail({
             {standardLabel(feed)} · {vehicleLabel(feed)}
           </p>
         </div>
-        <FeedStatusBadge health={health} />
+      </ToolBand>
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+        {feed.status === "rejected" && feed.rejectionReason ? (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertTitle>
+              {feed.operator} declined this request
+              {feed.respondedAt
+                ? ` on ${dateFormat.format(new Date(feed.respondedAt))}`
+                : ""}
+            </AlertTitle>
+            <AlertDescription>“{feed.rejectionReason}”</AlertDescription>
+          </Alert>
+        ) : null}
+
         {feed.status === "pending" ? (
-          <ConfirmDialog
-            trigger={
-              <Button variant="outline">
-                <X data-icon="inline-start" />
-                Cancel request
+          <Alert>
+            <Clock />
+            <AlertTitle>Waiting for {feed.operator}</AlertTitle>
+            <AlertDescription>
+              Sent {feed.requestedAt ? ago(feed.requestedAt) : "recently"}. Operators
+              usually answer within 5 working days, and you&apos;ll get an email when
+              they do.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {open.length ? (
+          <Alert>
+            <TriangleAlert />
+            <AlertTitle>
+              {open.length === 1 ? "1 open incident" : `${open.length} open incidents`}
+            </AlertTitle>
+            <AlertDescription>
+              {open[0]!.updates.at(-1)!.message}
+            </AlertDescription>
+            <AlertAction>
+              <Button variant="outline" size="xs" onClick={() => setTab("incidents")}>
+                View
               </Button>
-            }
-            title={`Cancel your request to ${feed.operator}?`}
-            description="The operator will be told you no longer need this feed. You can request it again later."
-            confirmLabel="Cancel request"
-            cancelLabel="Keep request"
-            destructive
-            onConfirm={onCancelRequest}
-          />
+            </AlertAction>
+          </Alert>
         ) : null}
-        {feed.status === "rejected" ? (
-          <Button onClick={onRequest}>
-            <RotateCcw data-icon="inline-start" />
-            Resend request
-          </Button>
+
+        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="incidents">
+              Incidents
+              {feed.incidents.length ? (
+                <Badge variant="secondary" className="tabular-nums">
+                  {feed.incidents.length}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="agreements">Agreements</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {tab === "overview" ? (
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+            <section className="bg-card h-fit rounded-xl border">
+              <h3 className="border-b px-4 py-3 text-sm font-medium">Feed information</h3>
+              <dl className="grid grid-cols-2 gap-4 p-4">
+                <Fact label="Operator">{feed.operator}</Fact>
+                <Fact label="Data standard">
+                  {feed.standard} {feed.version ?? <span className="text-muted-foreground">· version unknown</span>}
+                </Fact>
+                <Fact label="Vehicles">{vehicleLabel(feed)}</Fact>
+                <Fact label="Requested">
+                  {feed.requestedAt ? dateFormat.format(new Date(feed.requestedAt)) : "—"}
+                </Fact>
+                <Fact label={connected ? "Connected since" : "Answered"}>
+                  {feed.respondedAt ? dateFormat.format(new Date(feed.respondedAt)) : "—"}
+                </Fact>
+                <Fact label="Last record">
+                  {feed.lastRecordAt ? ago(feed.lastRecordAt) : "—"}
+                </Fact>
+                <Fact label="Endpoints" className="col-span-2">
+                  {feed.endpoints.map((e) => (
+                    <Badge key={e} variant="secondary">
+                      {e}
+                    </Badge>
+                  ))}
+                </Fact>
+              </dl>
+            </section>
+            {connected && feed.daily ? (
+              <RecordsChart feed={feed} />
+            ) : (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Unplug />
+                  </EmptyMedia>
+                  <EmptyTitle>No data yet</EmptyTitle>
+                  <EmptyDescription>
+                    {feed.status === "rejected"
+                      ? `Records will appear here if ${feed.operator} accepts a new request.`
+                      : `Records will appear here once ${feed.operator} approves the request.`}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </div>
         ) : null}
-      </div>
 
-      {feed.status === "rejected" && feed.rejectionReason ? (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>
-            {feed.operator} declined this request
-            {feed.respondedAt
-              ? ` on ${dateFormat.format(new Date(feed.respondedAt))}`
-              : ""}
-          </AlertTitle>
-          <AlertDescription>“{feed.rejectionReason}”</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {feed.status === "pending" ? (
-        <Alert>
-          <Clock />
-          <AlertTitle>Waiting for {feed.operator}</AlertTitle>
-          <AlertDescription>
-            Sent {feed.requestedAt ? ago(feed.requestedAt) : "recently"}. Operators
-            usually answer within 5 working days, and you&apos;ll get an email when
-            they do.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {open.length ? (
-        <Alert>
-          <TriangleAlert />
-          <AlertTitle>
-            {open.length === 1 ? "1 open incident" : `${open.length} open incidents`}
-          </AlertTitle>
-          <AlertDescription>
-            {open[0]!.updates.at(-1)!.message}
-          </AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={() => setTab("incidents")}>
-              View
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-
-      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="incidents">
-            Incidents
-            {feed.incidents.length ? (
-              <Badge variant="secondary" className="tabular-nums">
-                {feed.incidents.length}
-              </Badge>
-            ) : null}
-          </TabsTrigger>
-          <TabsTrigger value="agreements">Agreements</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {tab === "overview" ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
-          <section className="bg-card h-fit rounded-xl border">
-            <h3 className="border-b px-4 py-3 text-sm font-medium">Feed information</h3>
-            <dl className="grid grid-cols-2 gap-4 p-4">
-              <Fact label="Operator">{feed.operator}</Fact>
-              <Fact label="Data standard">
-                {feed.standard} {feed.version ?? <span className="text-muted-foreground">· version unknown</span>}
-              </Fact>
-              <Fact label="Vehicles">{vehicleLabel(feed)}</Fact>
-              <Fact label="Requested">
-                {feed.requestedAt ? dateFormat.format(new Date(feed.requestedAt)) : "—"}
-              </Fact>
-              <Fact label={connected ? "Connected since" : "Answered"}>
-                {feed.respondedAt ? dateFormat.format(new Date(feed.respondedAt)) : "—"}
-              </Fact>
-              <Fact label="Last record">
-                {feed.lastRecordAt ? ago(feed.lastRecordAt) : "—"}
-              </Fact>
-              <Fact label="Endpoints" className="col-span-2">
-                {feed.endpoints.map((e) => (
-                  <Badge key={e} variant="secondary">
-                    {e}
-                  </Badge>
-                ))}
-              </Fact>
-            </dl>
-          </section>
-          {connected && feed.daily ? (
-            <RecordsChart feed={feed} />
+        {tab === "incidents" ? (
+          feed.incidents.length ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SegmentedControl
+                  size="sm"
+                  className="w-80"
+                  aria-label="Incidents to show"
+                  value={incidentFilter}
+                  onValueChange={(v) => setIncidentFilter(v as typeof incidentFilter)}
+                  items={[
+                    { value: "all", label: `All (${feed.incidents.length})` },
+                    { value: "open", label: `Open (${open.length})` },
+                    {
+                      value: "resolved",
+                      label: `Resolved (${feed.incidents.length - open.length})`,
+                    },
+                  ]}
+                />
+                <ExportMenu
+                  rows={incidentRows}
+                  columns={[
+                    { id: "feed", label: "Feed" },
+                    { id: "incident", label: "Incident" },
+                    { id: "metric", label: "Metric" },
+                    { id: "state", label: "State" },
+                    { id: "at", label: "Time (UTC)" },
+                    { id: "message", label: "Message" },
+                  ]}
+                  filename={`${feed.id}-incidents`}
+                />
+              </div>
+              {incidents.length ? (
+                incidents.map((i) => <IncidentCard key={i.id} incident={i} />)
+              ) : (
+                <p className="text-muted-foreground py-8 text-center text-sm">
+                  No {incidentFilter} incidents.
+                </p>
+              )}
+            </div>
           ) : (
             <Empty className="border">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  <Unplug />
+                  <CheckCircle2 />
                 </EmptyMedia>
-                <EmptyTitle>No data yet</EmptyTitle>
+                <EmptyTitle>No incidents</EmptyTitle>
                 <EmptyDescription>
-                  {feed.status === "rejected"
-                    ? `Records will appear here if ${feed.operator} accepts a new request.`
-                    : `Records will appear here once ${feed.operator} approves the request.`}
+                  {connected
+                    ? "Vianova checks this feed every morning against the prior week. Nothing has looked wrong so far."
+                    : "Incidents are tracked once the feed is connected."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
-          )}
-        </div>
-      ) : null}
+          )
+        ) : null}
 
-      {tab === "incidents" ? (
-        feed.incidents.length ? (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <SegmentedControl
-                size="sm"
-                className="w-80"
-                aria-label="Incidents to show"
-                value={incidentFilter}
-                onValueChange={(v) => setIncidentFilter(v as typeof incidentFilter)}
-                items={[
-                  { value: "all", label: `All (${feed.incidents.length})` },
-                  { value: "open", label: `Open (${open.length})` },
-                  {
-                    value: "resolved",
-                    label: `Resolved (${feed.incidents.length - open.length})`,
-                  },
-                ]}
-              />
-              <ExportMenu
-                rows={incidentRows}
-                columns={[
-                  { id: "feed", label: "Feed" },
-                  { id: "incident", label: "Incident" },
-                  { id: "metric", label: "Metric" },
-                  { id: "state", label: "State" },
-                  { id: "at", label: "Time (UTC)" },
-                  { id: "message", label: "Message" },
-                ]}
-                filename={`${feed.id}-incidents`}
-              />
-            </div>
-            {incidents.length ? (
-              incidents.map((i) => <IncidentCard key={i.id} incident={i} />)
-            ) : (
-              <p className="text-muted-foreground py-8 text-center text-sm">
-                No {incidentFilter} incidents.
-              </p>
-            )}
-          </div>
-        ) : (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <CheckCircle2 />
-              </EmptyMedia>
-              <EmptyTitle>No incidents</EmptyTitle>
-              <EmptyDescription>
-                {connected
-                  ? "Vianova checks this feed every morning against the prior week. Nothing has looked wrong so far."
-                  : "Incidents are tracked once the feed is connected."}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )
-      ) : null}
-
-      {tab === "agreements" ? (
-        feed.agreements.length ? (
-          <section className="bg-card rounded-xl border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Document</TableHead>
-                  <TableHead>Version</TableHead>
-                  <TableHead>Signed</TableHead>
-                  <TableHead>Signed by</TableHead>
-                  <TableHead className="w-12 pr-4">
-                    <span className="sr-only">Download</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {feed.agreements.map((a) => (
-                  <TableRow key={a.id}>
-                    <TableCell className="pl-4">
-                      <span className="flex items-center gap-2">
-                        <FileText aria-hidden className="text-muted-foreground size-4" />
-                        {a.title}
-                      </span>
-                    </TableCell>
-                    <TableCell className="tabular-nums">{a.version}</TableCell>
-                    <TableCell>{dateFormat.format(new Date(a.signedAt))}</TableCell>
-                    <TableCell>{a.signedBy}</TableCell>
-                    <TableCell className="pr-4">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Download ${a.title}`}
-                        onClick={() =>
-                          downloadFile(
-                            `${a.title}\nVersion ${a.version}\nSigned ${a.signedAt} by ${a.signedBy}\n`,
-                            `${a.id}.txt`,
-                            "text/plain;charset=utf-8",
-                          )
-                        }
-                      >
-                        <Download />
-                      </Button>
-                    </TableCell>
+        {tab === "agreements" ? (
+          feed.agreements.length ? (
+            <section className="bg-card rounded-xl border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Document</TableHead>
+                    <TableHead>Version</TableHead>
+                    <TableHead>Signed</TableHead>
+                    <TableHead>Signed by</TableHead>
+                    <TableHead className="w-12 pr-4">
+                      <span className="sr-only">Download</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </section>
-        ) : (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileText />
-              </EmptyMedia>
-              <EmptyTitle>No signed agreements</EmptyTitle>
-              <EmptyDescription>
-                The data sharing agreement is signed when {feed.operator} approves
-                the request.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )
-      ) : null}
-    </div>
+                </TableHeader>
+                <TableBody>
+                  {feed.agreements.map((a) => (
+                    <TableRow key={a.id}>
+                      <TableCell className="pl-4">
+                        <span className="flex items-center gap-2">
+                          <FileText aria-hidden className="text-muted-foreground size-4" />
+                          {a.title}
+                        </span>
+                      </TableCell>
+                      <TableCell className="tabular-nums">{a.version}</TableCell>
+                      <TableCell>{dateFormat.format(new Date(a.signedAt))}</TableCell>
+                      <TableCell>{a.signedBy}</TableCell>
+                      <TableCell className="pr-4">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Download ${a.title}`}
+                          onClick={() =>
+                            downloadFile(
+                              `${a.title}\nVersion ${a.version}\nSigned ${a.signedAt} by ${a.signedBy}\n`,
+                              `${a.id}.txt`,
+                              "text/plain;charset=utf-8",
+                            )
+                          }
+                        >
+                          <Download />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </section>
+          ) : (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FileText />
+                </EmptyMedia>
+                <EmptyTitle>No signed agreements</EmptyTitle>
+                <EmptyDescription>
+                  The data sharing agreement is signed when {feed.operator} approves
+                  the request.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -1139,12 +1158,19 @@ function SupportDialog({
 
 export function FeedsWorkspace({
   className,
+  navSlot,
   feeds: initial = SAMPLE_FEEDS,
   status = "ready",
   onRetry,
   onRequest,
 }: {
   className?: string;
+  /**
+   * The shell's own control -- hiding its navigation. Drawn first in the band
+   * of every view, so it is in one place whatever the tool is showing. A block
+   * standing on its own passes nothing and the band's first slot collapses.
+   */
+  navSlot?: React.ReactNode;
   feeds?: Feed[];
   status?: "ready" | "loading" | "error";
   onRetry?: () => void;
@@ -1273,6 +1299,7 @@ export function FeedsWorkspace({
         <>
           {notice ? <div className="mx-auto max-w-6xl px-4 pt-4 md:px-6 md:pt-6">{noticeAlert}</div> : null}
           <FeedDetail
+            navSlot={navSlot}
             feed={open}
             onBack={() => {
               setOpenId(null);
@@ -1283,228 +1310,233 @@ export function FeedsWorkspace({
           />
         </>
       ) : (
-        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold tracking-tight">Feeds</h2>
-              <p className="text-muted-foreground text-sm">
-                Operator data shared with {ORGANIZATION}, and the feeds you can request.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="text-muted-foreground text-xs"
-                aria-live="polite"
-              >
-                {checking ? "Checking…" : `Checked ${ago(new Date(checkedAt).toISOString())}`}
-              </span>
-              <Button
-                variant="outline"
-                onClick={check}
-                disabled={checking || status !== "ready"}
-              >
-                <RefreshCw
-                  data-icon="inline-start"
-                  className={cn(checking && "animate-spin")}
+        <>
+          {/* The tool's name, and the one control that acts on the whole list:
+              when the feeds were last checked, and asking again. The line that
+              read "Operator data shared with …, and the feeds you can request"
+              does not come up here -- it describes the tool to someone opening
+              it for the first time, and the band is on screen for the whole
+              session. */}
+          <ToolBand
+            nav={navSlot}
+            title="Feeds"
+            actions={
+              <>
+                <span
+                  className="text-muted-foreground text-xs"
+                  aria-live="polite"
+                >
+                  {checking ? "Checking…" : `Checked ${ago(new Date(checkedAt).toISOString())}`}
+                </span>
+                <Button
+                  variant="outline"
+                  onClick={check}
+                  disabled={checking || status !== "ready"}
+                >
+                  <RefreshCw
+                    data-icon="inline-start"
+                    className={cn(checking && "animate-spin")}
+                  />
+                  Check now
+                </Button>
+              </>
+            }
+          />
+          <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+            {noticeAlert}
+
+            {status === "ready" ? (
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile
+                  label="Connected"
+                  value={connected.length}
+                  unit={`of ${yours.length}`}
+                  hint="feeds sending data"
                 />
-                Check now
-              </Button>
-            </div>
-          </header>
-
-          {noticeAlert}
-
-          {status === "ready" ? (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <StatTile
-                label="Connected"
-                value={connected.length}
-                unit={`of ${yours.length}`}
-                hint="feeds sending data"
-              />
-              <StatTile
-                label="Open incidents"
-                value={connected.reduce((s, f) => s + openIncidents(f).length, 0)}
-                hint={
-                  withIncident.length
-                    ? withIncident.map((f) => f.operator).join(", ")
-                    : "All feeds healthy"
-                }
-              />
-              <StatTile
-                label="Awaiting operator"
-                value={pending.length}
-                hint={pending.length ? pending.map((f) => f.operator).join(", ") : "Nothing pending"}
-              />
-              <StatTile
-                label="Rejected"
-                value={rejected.length}
-                hint={rejected.length ? "Review and resend" : "None"}
-              />
-            </div>
-          ) : null}
-
-          <Tabs
-            value={section}
-            onValueChange={(v) => {
-              setSection(v as Section);
-              setQuery("");
-              setHealthFilter("all");
-            }}
-          >
-            <TabsList>
-              <TabsTrigger value="yours">
-                Your feeds
-                <Badge variant="secondary" className="tabular-nums">
-                  {yours.length}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="catalogue">
-                Catalogue
-                <Badge variant="secondary" className="tabular-nums">
-                  {catalogue.length}
-                </Badge>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="min-w-48 flex-1">
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by operator"
-                aria-label="Search by operator"
-              />
-            </InputGroup>
-            {section === "yours" ? (
-              <Select
-                items={HEALTH_FILTERS}
-                value={healthFilter}
-                onValueChange={(v) => setHealthFilter((v ?? "all") as HealthFilter)}
-              >
-                <SelectTrigger className="w-44" aria-label="Status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(HEALTH_FILTERS) as HealthFilter[]).map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {HEALTH_FILTERS[k]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <StatTile
+                  label="Open incidents"
+                  value={connected.reduce((s, f) => s + openIncidents(f).length, 0)}
+                  hint={
+                    withIncident.length
+                      ? withIncident.map((f) => f.operator).join(", ")
+                      : "All feeds healthy"
+                  }
+                />
+                <StatTile
+                  label="Awaiting operator"
+                  value={pending.length}
+                  hint={pending.length ? pending.map((f) => f.operator).join(", ") : "Nothing pending"}
+                />
+                <StatTile
+                  label="Rejected"
+                  value={rejected.length}
+                  hint={rejected.length ? "Review and resend" : "None"}
+                />
+              </div>
             ) : null}
-            <SegmentedControl
-              size="sm"
-              className="w-48"
-              aria-label="Data standard"
-              value={standardFilter}
-              onValueChange={(v) => setStandardFilter(v as StandardFilter)}
-              items={[
-                { value: "all", label: "All" },
-                { value: "MDS", label: "MDS" },
-                { value: "GBFS", label: "GBFS" },
-              ]}
-            />
-          </div>
 
-          {status === "loading" ? (
-            <div role="status" aria-label="Loading feeds" className="grid gap-2">
-              {Array.from({ length: 6 }, (_, i) => (
-                <RowSkeleton key={i} />
-              ))}
-            </div>
-          ) : status === "error" ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <TriangleAlert />
-                </EmptyMedia>
-                <EmptyTitle>Couldn&apos;t load your feeds</EmptyTitle>
-                <EmptyDescription>
-                  Something went wrong reaching the feed service. Your feeds are
-                  still running.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={onRetry}>
-                  Try again
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : visible.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
+            <Tabs
+              value={section}
+              onValueChange={(v) => {
+                setSection(v as Section);
+                setQuery("");
+                setHealthFilter("all");
+              }}
+            >
+              <TabsList>
+                <TabsTrigger value="yours">
+                  Your feeds
+                  <Badge variant="secondary" className="tabular-nums">
+                    {yours.length}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="catalogue">
+                  Catalogue
+                  <Badge variant="secondary" className="tabular-nums">
+                    {catalogue.length}
+                  </Badge>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <InputGroup className="min-w-48 flex-1">
+                <InputGroupAddon>
                   <Search />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {section === "catalogue" && !query && standardFilter === "all"
-                    ? "You've requested every feed"
-                    : "No feeds match"}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {section === "catalogue" && !query && standardFilter === "all"
-                    ? "Everything in the catalogue is in Your feeds. Ask support for an operator that isn't listed."
-                    : "Try another operator name, or clear the filters."}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                {query || standardFilter !== "all" || healthFilter !== "all" ? (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setQuery("");
-                      setStandardFilter("all");
-                      setHealthFilter("all");
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                ) : (
-                  <Button variant="outline" onClick={() => setSupportOpen(true)}>
-                    <LifeBuoy data-icon="inline-start" />
-                    Ask for a new feed
-                  </Button>
-                )}
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <ul className="grid gap-2" aria-label={section === "yours" ? "Your feeds" : "Catalogue"}>
-              {visible.map((f) => (
-                <li key={f.id} className="flex min-w-0">
-                  {section === "yours" ? (
-                    <FeedRow feed={f} onOpen={() => {
-                      setOpenId(f.id);
-                      setNotice(null);
-                    }} />
-                  ) : (
-                    <CatalogueRow feed={f} onRequest={() => setRequestId(f.id)} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+                </InputGroupAddon>
+                <InputGroupInput
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by operator"
+                  aria-label="Search by operator"
+                />
+              </InputGroup>
+              {section === "yours" ? (
+                <Select
+                  items={HEALTH_FILTERS}
+                  value={healthFilter}
+                  onValueChange={(v) => setHealthFilter((v ?? "all") as HealthFilter)}
+                >
+                  <SelectTrigger className="w-44" aria-label="Status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(HEALTH_FILTERS) as HealthFilter[]).map((k) => (
+                      <SelectItem key={k} value={k}>
+                        {HEALTH_FILTERS[k]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              <SegmentedControl
+                size="sm"
+                className="w-48"
+                aria-label="Data standard"
+                value={standardFilter}
+                onValueChange={(v) => setStandardFilter(v as StandardFilter)}
+                items={[
+                  { value: "all", label: "All" },
+                  { value: "MDS", label: "MDS" },
+                  { value: "GBFS", label: "GBFS" },
+                ]}
+              />
+            </div>
 
-          {status === "ready" ? (
-            <Alert>
-              <LifeBuoy />
-              <AlertTitle>Looking for another operator?</AlertTitle>
-              <AlertDescription>
-                Vianova can add operators and data standards to the catalogue.
-              </AlertDescription>
-              <AlertAction>
-                <Button variant="outline" size="xs" onClick={() => setSupportOpen(true)}>
-                  Contact support
-                </Button>
-              </AlertAction>
-            </Alert>
-          ) : null}
-        </div>
+            {status === "loading" ? (
+              <div role="status" aria-label="Loading feeds" className="grid gap-2">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <RowSkeleton key={i} />
+                ))}
+              </div>
+            ) : status === "error" ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <TriangleAlert />
+                  </EmptyMedia>
+                  <EmptyTitle>Couldn&apos;t load your feeds</EmptyTitle>
+                  <EmptyDescription>
+                    Something went wrong reaching the feed service. Your feeds are
+                    still running.
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="outline" onClick={onRetry}>
+                    Try again
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            ) : visible.length === 0 ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Search />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {section === "catalogue" && !query && standardFilter === "all"
+                      ? "You've requested every feed"
+                      : "No feeds match"}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {section === "catalogue" && !query && standardFilter === "all"
+                      ? "Everything in the catalogue is in Your feeds. Ask support for an operator that isn't listed."
+                      : "Try another operator name, or clear the filters."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  {query || standardFilter !== "all" || healthFilter !== "all" ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setQuery("");
+                        setStandardFilter("all");
+                        setHealthFilter("all");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Button variant="outline" onClick={() => setSupportOpen(true)}>
+                      <LifeBuoy data-icon="inline-start" />
+                      Ask for a new feed
+                    </Button>
+                  )}
+                </EmptyContent>
+              </Empty>
+            ) : (
+              <ul className="grid gap-2" aria-label={section === "yours" ? "Your feeds" : "Catalogue"}>
+                {visible.map((f) => (
+                  <li key={f.id} className="flex min-w-0">
+                    {section === "yours" ? (
+                      <FeedRow feed={f} onOpen={() => {
+                        setOpenId(f.id);
+                        setNotice(null);
+                      }} />
+                    ) : (
+                      <CatalogueRow feed={f} onRequest={() => setRequestId(f.id)} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {status === "ready" ? (
+              <Alert>
+                <LifeBuoy />
+                <AlertTitle>Looking for another operator?</AlertTitle>
+                <AlertDescription>
+                  Vianova can add operators and data standards to the catalogue.
+                </AlertDescription>
+                <AlertAction>
+                  <Button variant="outline" size="xs" onClick={() => setSupportOpen(true)}>
+                    Contact support
+                  </Button>
+                </AlertAction>
+              </Alert>
+            ) : null}
+          </div>
+        </>
       )}
 
       <RequestDialog
