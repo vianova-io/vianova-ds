@@ -837,6 +837,7 @@
         "@vianova/select",
         "@vianova/skeleton",
         "@vianova/table",
+        "@vianova/table-card",
         "@vianova/tabs",
         "@vianova/textarea",
         "@vianova/toggle-group",

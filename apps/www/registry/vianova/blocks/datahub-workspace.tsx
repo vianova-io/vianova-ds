@@ -3,9 +3,6 @@
 import * as React from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   Calendar,
   ChevronRight,
   Columns3,
@@ -100,6 +97,11 @@ import {
   type CategoryShape,
 } from "@/registry/vianova/hooks/use-category-shape-layer";
 import { InlineEdit } from "@/registry/vianova/patterns/inline-edit";
+import {
+  SortableTableHead,
+  nextSort,
+  type SortDirection,
+} from "@/registry/vianova/patterns/table-card";
 import {
   ToolBandBack,
   ToolBandTitle,
@@ -791,15 +793,18 @@ function ColumnRow({
 
 function PreviewTable({ dataset }: { dataset: Dataset }) {
   const rows = React.useMemo(() => previewRows(dataset), [dataset]);
+  // `id` is the column's INDEX, which is how a preview addresses its
+  // columns -- a CSV may well have two columns of the same name. Named `id`
+  // because that is the key `nextSort` reads.
   const [sort, setSort] = React.useState<{
-    index: number;
-    dir: "asc" | "desc";
-  } | null>(null);
+    id: number;
+    dir: SortDirection;
+  }>();
 
   const sorted = React.useMemo(() => {
     if (!sort) return rows;
-    const sortType = dataset.columns[sort.index]?.type;
-    const cellAt = (row: string[]) => row[sort.index] ?? "";
+    const sortType = dataset.columns[sort.id]?.type;
+    const cellAt = (row: string[]) => row[sort.id] ?? "";
     /*
      * Numeric when the VALUES are numbers, not merely when the type says so.
      *
@@ -836,43 +841,16 @@ function PreviewTable({ dataset }: { dataset: Dataset }) {
     <Table>
       <TableHeader>
         <TableRow>
-          {dataset.columns.map((c, i) => {
-            const Icon = TYPE_ICON[c.type];
-            const active = sort?.index === i;
-            const SortIcon = !active
-              ? ArrowUpDown
-              : sort.dir === "asc"
-                ? ArrowUp
-                : ArrowDown;
-            return (
-              <TableHead
-                key={c.name}
-                aria-sort={
-                  active
-                    ? sort.dir === "asc"
-                      ? "ascending"
-                      : "descending"
-                    : "none"
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSort(
-                      active && sort.dir === "desc"
-                        ? null
-                        : { index: i, dir: active ? "desc" : "asc" },
-                    )
-                  }
-                  className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1.5 rounded px-1 whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <Icon className="size-3.5" />
-                  {c.name}
-                  <SortIcon className={cn("size-3", !active && "opacity-40")} />
-                </button>
-              </TableHead>
-            );
-          })}
+          {dataset.columns.map((c, i) => (
+            <SortableTableHead
+              key={c.name}
+              icon={TYPE_ICON[c.type]}
+              direction={sort && sort.id === i ? sort.dir : undefined}
+              onSort={() => setSort((s) => nextSort(i, s))}
+            >
+              {c.name}
+            </SortableTableHead>
+          ))}
         </TableRow>
       </TableHeader>
       <TableBody>

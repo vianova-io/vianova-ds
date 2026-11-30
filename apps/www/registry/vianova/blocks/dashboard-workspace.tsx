@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
   Calendar,
   CalendarRange,
   ChartColumn,
@@ -159,7 +158,10 @@ import {
   useTableView,
   type ViewColumn,
 } from "@/registry/vianova/patterns/table-settings";
-import { TableCard } from "@/registry/vianova/patterns/table-card";
+import {
+  SortableTableHead,
+  TableCard,
+} from "@/registry/vianova/patterns/table-card";
 import { InlineEdit } from "@/registry/vianova/patterns/inline-edit";
 import {
   ToolBandBack,
@@ -1660,48 +1662,25 @@ function WidgetTable({
       <Table>
         <TableHeader>
           <TableRow>
-            {columns.map((c) => {
-              const Icon = c.type === "date" ? Calendar : Hash;
-              const active = sort.id === c.id;
-              const SortIcon = !active
-                ? ArrowUpDown
-                : sort.dir === "asc"
-                  ? ArrowUp
-                  : ArrowDown;
-              return (
-                <TableHead
-                  key={c.id}
-                  aria-sort={
-                    active
-                      ? sort.dir === "asc"
-                        ? "ascending"
-                        : "descending"
-                      : "none"
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSort((s) => ({
-                        id: c.id,
-                        dir: s.id === c.id && s.dir === "desc" ? "asc" : "desc",
-                      }))
-                    }
-                    className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1.5 rounded px-1 font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <Icon
-                      className="text-muted-foreground size-3.5"
-                      aria-hidden
-                    />
-                    {c.label}
-                    <SortIcon
-                      className={cn("size-3", !active && "opacity-50")}
-                      aria-hidden
-                    />
-                  </button>
-                </TableHead>
-              );
-            })}
+            {columns.map((c) => (
+              <SortableTableHead
+                key={c.id}
+                icon={c.type === "date" ? Calendar : Hash}
+                direction={sort.id === c.id ? sort.dir : undefined}
+                // Two states, and the first click sorts DESCENDING: a daily
+                // summary opens on its most recent row, so `nextSort`'s
+                // ascending-first cycle would be a change of behaviour here
+                // rather than a refactor.
+                onSort={() =>
+                  setSort((s) => ({
+                    id: c.id,
+                    dir: s.id === c.id && s.dir === "desc" ? "asc" : "desc",
+                  }))
+                }
+              >
+                {c.label}
+              </SortableTableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -6455,24 +6434,16 @@ function ReportList({
                 <TableHead>Created by</TableHead>
                 ) : null}
                 {view.shows("created") ? (
-                <TableHead
-                  aria-sort={dir === "desc" ? "descending" : "ascending"}
+                <SortableTableHead
+                  // The list is always sorted by this column, so `direction`
+                  // is never undefined and the neutral glyph never shows --
+                  // which is what `nextSort`'s docstring means by Dashboards
+                  // staying on two states.
+                  direction={dir}
+                  onSort={() => setDir((d) => (d === "desc" ? "asc" : "desc"))}
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDir((d) => (d === "desc" ? "asc" : "desc"))
-                    }
-                    className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1 rounded px-1 font-medium focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    Created
-                    {dir === "desc" ? (
-                      <ArrowDown className="size-3.5" aria-hidden />
-                    ) : (
-                      <ArrowUp className="size-3.5" aria-hidden />
-                    )}
-                  </button>
-                </TableHead>
+                  Created
+                </SortableTableHead>
                 ) : null}
                 {view.shows("updated") ? (
                 <TableHead>Last update</TableHead>
