@@ -109,6 +109,24 @@ function isGeometry(v: string): boolean {
   return GEOMETRY_HEX.test(v) || GEOMETRY_WKT.test(v) || GEOMETRY_GEOJSON.test(v);
 }
 
+/**
+ * A cell as a number, or null when it is not one.
+ *
+ * Reads the decimal comma, because `NUMBER` above admits it: a semicolon
+ * delimiter is supported precisely so a French or Belgian export parses, and
+ * those write `1,5`. `Number("1,5")` is `NaN`, so anything that sorts or
+ * measures a cell has to come through here rather than call `Number` itself.
+ *
+ * Blank is null, not 0. A blank cell has no value to compare, and calling it
+ * zero would sort it among the numbers.
+ */
+export function cellNumber(value: string): number | null {
+  const text = value.trim();
+  if (text === "") return null;
+  const n = Number(text.replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
 export function inferColumns({ header, rows }: Pick<ParsedCsv, "header" | "rows">): InferredColumn[] {
   return header.map((name, index) => {
     const cells = rows.map((r) => (r[index] ?? "").trim()).filter((v) => v !== "");

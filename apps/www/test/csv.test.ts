@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { inferColumns, parseCsv } from "../registry/vianova/lib/csv.ts";
+import { cellNumber, inferColumns, parseCsv } from "../registry/vianova/lib/csv.ts";
 
 test("detects a semicolon delimiter, as French and Belgian exports use", () => {
   const { delimiter, header, rows } = parseCsv("a;b;c\n1;2;3\n");
@@ -80,4 +80,29 @@ test("mixed numbers and words fall back to a category or text, never number", ()
 
 test("an all-empty column is text", () => {
   assert.equal(inferColumns(parseCsv("a,b\n1,\n2,"))[1]!.type, "text");
+});
+
+test("cellNumber reads the decimal comma a semicolon export writes", () => {
+  assert.equal(cellNumber("1,5"), 1.5);
+  assert.equal(cellNumber("1.5"), 1.5);
+  assert.equal(cellNumber("-2,25"), -2.25);
+  assert.equal(cellNumber(" 394 "), 394);
+});
+
+test("cellNumber is null for what is not a number, blanks included", () => {
+  // The case that broke sorting: inferColumns types `trip_id` as an id from
+  // its name alone, and the MDS sample fills it with UUIDs.
+  assert.equal(cellNumber("9754c979-6db7-4315-a889-ee0846c6f9d6"), null);
+  assert.equal(cellNumber("n/a"), null);
+  assert.equal(cellNumber(""), null);
+  assert.equal(cellNumber("   "), null);
+});
+
+test("cellNumber parses every value NUMBER calls a number", () => {
+  // The two have to agree: inferColumns types a column `number` from NUMBER,
+  // and the preview then sorts it through cellNumber.
+  for (const v of ["0", "7", "-7", "1,5", "1.5", "-0,25", "4302774000"]) {
+    assert.equal(inferColumns(parseCsv(`v\n${v}`))[0]!.type, "number", v);
+    assert.notEqual(cellNumber(v), null, v);
+  }
 });
