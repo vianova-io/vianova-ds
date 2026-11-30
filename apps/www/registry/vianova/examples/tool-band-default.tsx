@@ -16,13 +16,17 @@ export default function ToolBandDefault() {
     <div className="bg-background h-80 w-full overflow-auto rounded-xl border">
       <ToolBand
         nav={
-          <Button variant="outline" size="icon-sm" aria-label="Hide navigation">
+          /* The band's controls are one size and it is 36px -- the ladder's
+             default. The band is a 56px row and its own actions are default
+             `Button`s, so a 32px control here never matched the row it sat
+             in. */
+          <Button variant="outline" size="icon" aria-label="Hide navigation">
             <Menu />
           </Button>
         }
         title="Counting sites"
         actions={
-          <Button size="sm">
+          <Button>
             <Plus /> Add site
           </Button>
         }
