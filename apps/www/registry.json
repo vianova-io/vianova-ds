@@ -891,6 +891,49 @@
       }
     },
     {
+      "name": "operator-response-times-workspace",
+      "type": "registry:block",
+      "title": "Operator response times workspace",
+      "description": "Operator response times workspace layout, composed from Vianova components.",
+      "dependencies": [
+        "lucide-react",
+        "recharts"
+      ],
+      "registryDependencies": [
+        "@vianova/alert",
+        "@vianova/button",
+        "@vianova/category-badge",
+        "@vianova/category-style",
+        "@vianova/chart",
+        "@vianova/dialog",
+        "@vianova/empty",
+        "@vianova/input",
+        "@vianova/native-select",
+        "@vianova/ranked-bars",
+        "@vianova/sample-datasets",
+        "@vianova/sample-regulations",
+        "@vianova/segmented-control",
+        "@vianova/select",
+        "@vianova/skeleton",
+        "@vianova/stat-tile",
+        "@vianova/status-badge",
+        "@vianova/table",
+        "@vianova/table-card",
+        "@vianova/tool-band",
+        "@vianova/tooltip",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/blocks/operator-response-times-workspace.tsx",
+          "type": "registry:block"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
       "name": "regulations-workspace",
       "type": "registry:block",
       "title": "Regulations workspace",

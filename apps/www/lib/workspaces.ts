@@ -22,6 +22,7 @@ export const WORKSPACE_ORDER = [
   "alerts-workspace",
   "control-workspace",
   "feeds-workspace",
+  "operator-response-times-workspace",
 ];
 
 export function orderWorkspaces<T extends { name: string }>(items: T[]): T[] {
