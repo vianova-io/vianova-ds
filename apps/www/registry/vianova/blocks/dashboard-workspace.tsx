@@ -164,6 +164,7 @@ import {
 } from "@/registry/vianova/patterns/table-card";
 import { InlineEdit } from "@/registry/vianova/patterns/inline-edit";
 import {
+  ToolBand,
   ToolBandBack,
   ToolBandTitle,
 } from "@/registry/vianova/patterns/tool-band";
@@ -6095,6 +6096,7 @@ function ExportReportDialog({
 }
 
 function ReportView({
+  navSlot,
   report,
   states,
   styles,
@@ -6105,6 +6107,11 @@ function ReportView({
   onRetry,
   onExport,
 }: {
+  /**
+   * The shell's own control. The band draws it on every screen of the tool,
+   * so opening a dashboard does not take away the way out of the tool.
+   */
+  navSlot?: React.ReactNode;
   report: Report;
   states: DatasetStates;
   styles: Record<string, CategoryStyle>;
@@ -6142,15 +6149,52 @@ function ReportView({
 
   const setWidgets = (widgets: Widget[]) => onChange({ ...report, widgets });
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <header className="flex flex-wrap items-center gap-2">
+    <>
+      {/* The editor's first row. It was already the band's own controls at the
+          band's own sizes, in a `<header>` inside the measure; it is now the
+          band itself, so it sticks over the canvas as you scroll and carries
+          the shell's control like every other screen in every other tool. */}
+      <ToolBand
+        nav={navSlot}
+        actions={
+          <>
+            {/* V2: this used to insert a widget. It now only takes you to the
+                first free cell, which is why the cell explains itself when you
+                arrive. */}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Go to the first free cell"
+                    onClick={() => canvasRef.current?.goToFreeCell()}
+                  >
+                    <Plus />
+                  </Button>
+                }
+              />
+              <TooltipContent>Go to the first free cell</TooltipContent>
+            </Tooltip>
+            <Button onClick={() => setExporting(true)}>
+              <WandSparkles data-icon="inline-start" />
+              Export report
+            </Button>
+          </>
+        }
+      >
         <ToolBandBack label="dashboards" onClick={onBack} />
         {/* The page's heading, renamed in place: text until it is clicked.
             `ToolBandTitle` carries the size — it was `text-xl` here and
             `text-base` on the list, so the row grew as you opened a
-            dashboard. At least 12rem, so on a phone the actions wrap under
-            the name rather than cut it to a few letters. */}
-        <ToolBandTitle className="min-w-[min(12rem,100%)] flex-1 overflow-visible">
+            dashboard. It had a 12rem floor as well, bought by letting the
+            actions wrap under the name on a phone. The band is one 56px line
+            and does not wrap, so a floor can only push the actions off the
+            right edge: measured at 390px, 100px of the row hung outside the
+            block and `Export report` could not be reached. The name is the
+            one flexible thing in the row and everything else is `shrink-0`,
+            so the name is what gives. */}
+        <ToolBandTitle className="flex-1 overflow-visible">
           <InlineEdit
             variant="title"
             label="dashboard name"
@@ -6164,93 +6208,70 @@ function ReportView({
             className="ml-0 max-w-xl"
           />
         </ToolBandTitle>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* V2: this used to insert a widget. It now only takes you to the
-              first free cell, which is why the cell explains itself when you
-              arrive. */}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="Go to the first free cell"
-                  onClick={() => canvasRef.current?.goToFreeCell()}
-                >
-                  <Plus />
-                </Button>
-              }
-            />
-            <TooltipContent>Go to the first free cell</TooltipContent>
-          </Tooltip>
-          <Button onClick={() => setExporting(true)}>
-            <WandSparkles data-icon="inline-start" />
-            Export report
-          </Button>
-        </div>
-      </header>
-
-      <ReportFilterBar
-        filters={report.filters}
-        values={values}
-        onChange={(filters) => onChange({ ...report, filters })}
-      />
-
-      {failed.map((id) => (
-        <Alert key={id} variant="destructive">
-          <TriangleAlert />
-          <AlertTitle>Couldn&apos;t load the {DATASETS[id].noun}</AlertTitle>
-          <AlertDescription>
-            {DATASETS[id].label} didn&apos;t load, so its charts are empty.
-            Nothing was changed.
-          </AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={() => onRetry(id)}>
-              Try again
-            </Button>
-          </AlertAction>
-        </Alert>
-      ))}
-
-      {exported ? (
-        <Alert>
-          <WandSparkles />
-          <AlertTitle>Exporting “{exported}”</AlertTitle>
-          <AlertDescription>
-            The file will download when it is ready.
-          </AlertDescription>
-          <AlertAction>
-            <Button variant="ghost" size="xs" onClick={() => setExported(null)}>
-              Dismiss
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-
-      <div className="@container min-w-0">
-        <ReportCanvas
-          ref={canvasRef}
-          widgets={report.widgets}
-          data={data}
+      </ToolBand>
+      <div className="space-y-4 p-4 md:p-6">
+        <ReportFilterBar
           filters={report.filters}
-          filterDisplay={filterDisplay}
-          autoSelectId={autoSelectId}
-          onPlacedText={setAutoSelectId}
-          onChange={setWidgets}
+          values={values}
+          onChange={(filters) => onChange({ ...report, filters })}
+        />
+
+        {failed.map((id) => (
+          <Alert key={id} variant="destructive">
+            <TriangleAlert />
+            <AlertTitle>Couldn&apos;t load the {DATASETS[id].noun}</AlertTitle>
+            <AlertDescription>
+              {DATASETS[id].label} didn&apos;t load, so its charts are empty.
+              Nothing was changed.
+            </AlertDescription>
+            <AlertAction>
+              <Button variant="outline" size="xs" onClick={() => onRetry(id)}>
+                Try again
+              </Button>
+            </AlertAction>
+          </Alert>
+        ))}
+
+        {exported ? (
+          <Alert>
+            <WandSparkles />
+            <AlertTitle>Exporting “{exported}”</AlertTitle>
+            <AlertDescription>
+              The file will download when it is ready.
+            </AlertDescription>
+            <AlertAction>
+              <Button variant="ghost" size="xs" onClick={() => setExported(null)}>
+                Dismiss
+              </Button>
+            </AlertAction>
+          </Alert>
+        ) : null}
+
+        <div className="@container min-w-0">
+          <ReportCanvas
+            ref={canvasRef}
+            widgets={report.widgets}
+            data={data}
+            filters={report.filters}
+            filterDisplay={filterDisplay}
+            autoSelectId={autoSelectId}
+            onPlacedText={setAutoSelectId}
+            onChange={setWidgets}
+          />
+        </div>
+
+        <ExportReportDialog
+          open={exporting}
+          onOpenChange={setExporting}
+          title={report.title}
+          aiAnalysis={aiAnalysis}
+          onExport={(name) => {
+            setExported(name);
+            onExport(name);
+          }}
         />
       </div>
-
-      <ExportReportDialog
-        open={exporting}
-        onOpenChange={setExporting}
-        title={report.title}
-        aiAnalysis={aiAnalysis}
-        onExport={(name) => {
-          setExported(name);
-          onExport(name);
-        }}
-      />
-    </div>
+    </>
   );
 }
 
@@ -6266,6 +6287,7 @@ const DASHBOARD_COLUMNS: ViewColumn[] = [
 ];
 
 function ReportList({
+  navSlot,
   reports,
   status,
   onRetry,
@@ -6274,6 +6296,7 @@ function ReportList({
   onDuplicate,
   onDelete,
 }: {
+  navSlot?: React.ReactNode;
   reports: Report[];
   status: "ready" | "loading" | "error";
   onRetry?: () => void;
@@ -6319,251 +6342,254 @@ function ReportList({
   const someTicked = selected.length > 0 && !allTicked;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="space-y-1">
-          <h2 className="text-xl font-semibold tracking-tight">Dashboards</h2>
-          <p className="text-muted-foreground text-sm">
-            Here&apos;s a list of all your dashboards
-          </p>
-        </div>
-        <Button onClick={onCreate}>
-          <Plus data-icon="inline-start" />
-          Create dashboard
-        </Button>
-      </header>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="min-w-48 flex-1">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search dashboards"
-            aria-label="Search dashboards"
-          />
-        </InputGroup>
-        <TableSettings {...view.settings} />
-      </div>
-
-      {selecting && selected.length > 0 ? (
-        <SelectionBar count={selected.length} onClear={() => setSelected([])}>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDeletingMany(true)}
-          >
-            <Trash2 data-icon="inline-start" />
-            Delete
+    <>
+      {/* The tool's name and the one thing this view makes. "Here's a list of
+          all your dashboards" does not travel into the band: it says what the
+          table below it already shows, and the band is on screen for the whole
+          session. */}
+      <ToolBand
+        nav={navSlot}
+        title="Dashboards"
+        actions={
+          <Button onClick={onCreate}>
+            <Plus data-icon="inline-start" />
+            Create dashboard
           </Button>
-        </SelectionBar>
-      ) : null}
-
-      {status === "loading" ? (
-        <div role="status" aria-label="Loading dashboards" className="space-y-2">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
+        }
+      />
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="min-w-48 flex-1">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search dashboards"
+              aria-label="Search dashboards"
+            />
+          </InputGroup>
+          <TableSettings {...view.settings} />
         </div>
-      ) : status === "error" ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <TriangleAlert />
-            </EmptyMedia>
-            <EmptyTitle>Couldn&apos;t load your dashboards</EmptyTitle>
-            <EmptyDescription>
-              Something went wrong fetching them. Nothing was changed.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={onRetry}>
-              Try again
+
+        {selecting && selected.length > 0 ? (
+          <SelectionBar count={selected.length} onClear={() => setSelected([])}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletingMany(true)}
+            >
+              <Trash2 data-icon="inline-start" />
+              Delete
             </Button>
-          </EmptyContent>
-        </Empty>
-      ) : visible.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              {query ? <Search /> : <FilePlus2 />}
-            </EmptyMedia>
-            <EmptyTitle>{query ? "No results" : "No dashboards yet"}</EmptyTitle>
-            <EmptyDescription>
-              {query
-                ? `No dashboard matches “${query}”.`
-                : "Create one to put charts from your data side by side."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {query ? (
-              <Button variant="outline" onClick={() => setQuery("")}>
-                Clear search
+          </SelectionBar>
+        ) : null}
+
+        {status === "loading" ? (
+          <div role="status" aria-label="Loading dashboards" className="space-y-2">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : status === "error" ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <TriangleAlert />
+              </EmptyMedia>
+              <EmptyTitle>Couldn&apos;t load your dashboards</EmptyTitle>
+              <EmptyDescription>
+                Something went wrong fetching them. Nothing was changed.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={onRetry}>
+                Try again
               </Button>
-            ) : (
-              <Button onClick={onCreate}>
-                <Plus data-icon="inline-start" />
-                Create dashboard
-              </Button>
-            )}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <TableCard>
-          <Table inset>
-            <TableHeader>
-              <TableRow>
-                {selecting ? (
-                  <TableHead className="w-12">
-                    <Checkbox
-                      checked={allTicked}
-                      indeterminate={someTicked}
-                      onCheckedChange={() =>
-                        setSelected(allTicked ? [] : visible.map((r) => r.id))
-                      }
-                      aria-label={
-                        allTicked ? "Clear selection" : "Select every dashboard"
-                      }
-                    />
-                  </TableHead>
-                ) : null}
-                <TableHead>Name</TableHead>
-                {view.shows("createdBy") ? (
-                <TableHead>Created by</TableHead>
-                ) : null}
-                {view.shows("created") ? (
-                <SortableTableHead
-                  // The list is always sorted by this column, so `direction`
-                  // is never undefined and the neutral glyph never shows --
-                  // which is what `nextSort`'s docstring means by Dashboards
-                  // staying on two states.
-                  direction={dir}
-                  onSort={() => setDir((d) => (d === "desc" ? "asc" : "desc"))}
-                >
-                  Created
-                </SortableTableHead>
-                ) : null}
-                {view.shows("updated") ? (
-                <TableHead>Last update</TableHead>
-                ) : null}
-                <TableHead className="w-32 text-right">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((r) => (
-                <TableRow
-                  key={r.id}
-                  data-state={selected.includes(r.id) ? "selected" : undefined}
-                >
+            </EmptyContent>
+          </Empty>
+        ) : visible.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                {query ? <Search /> : <FilePlus2 />}
+              </EmptyMedia>
+              <EmptyTitle>{query ? "No results" : "No dashboards yet"}</EmptyTitle>
+              <EmptyDescription>
+                {query
+                  ? `No dashboard matches “${query}”.`
+                  : "Create one to put charts from your data side by side."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              {query ? (
+                <Button variant="outline" onClick={() => setQuery("")}>
+                  Clear search
+                </Button>
+              ) : (
+                <Button onClick={onCreate}>
+                  <Plus data-icon="inline-start" />
+                  Create dashboard
+                </Button>
+              )}
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <TableCard>
+            <Table inset>
+              <TableHeader>
+                <TableRow>
                   {selecting ? (
-                    <TableCell>
+                    <TableHead className="w-12">
                       <Checkbox
-                        checked={selected.includes(r.id)}
+                        checked={allTicked}
+                        indeterminate={someTicked}
                         onCheckedChange={() =>
-                          setSelected((cur) =>
-                            cur.includes(r.id)
-                              ? cur.filter((id) => id !== r.id)
-                              : [...cur, r.id],
-                          )
+                          setSelected(allTicked ? [] : visible.map((r) => r.id))
                         }
-                        aria-label={`Select ${r.title}`}
-                        // Not decoration: Tab scrolls a focused row flush with
-                        // the workspace's edge, and the ring paints outside
-                        // the box, so it would be cut.
-                        className="scroll-my-1"
+                        aria-label={
+                          allTicked ? "Clear selection" : "Select every dashboard"
+                        }
                       />
-                    </TableCell>
+                    </TableHead>
                   ) : null}
-                  <TableCell className="max-w-64">
-                    {/* The name turns to the primary colour under the
-                        pointer, as it does in every other list. It used to
-                        underline here and nowhere else. */}
-                    <button
-                      type="button"
-                      data-slot="report-link"
-                      onClick={() => onOpen(r.id)}
-                      className="hover:text-primary-ink focus-visible:ring-ring block max-w-full scroll-m-1 truncate rounded text-left font-medium focus-visible:ring-2 focus-visible:outline-none"
-                    >
-                      {r.title}
-                    </button>
-                  </TableCell>
+                  <TableHead>Name</TableHead>
                   {view.shows("createdBy") ? (
-                  <TableCell>
-                    <PersonCell name={r.creator.name} email={r.creator.email} />
-                  </TableCell>
+                  <TableHead>Created by</TableHead>
                   ) : null}
                   {view.shows("created") ? (
-                  <TableCell className="text-muted-foreground">
-                    <RelativeTime iso={r.createdAt} display={view.dates} />
-                  </TableCell>
+                  <SortableTableHead
+                    // The list is always sorted by this column, so `direction`
+                    // is never undefined and the neutral glyph never shows --
+                    // which is what `nextSort`'s docstring means by Dashboards
+                    // staying on two states.
+                    direction={dir}
+                    onSort={() => setDir((d) => (d === "desc" ? "asc" : "desc"))}
+                  >
+                    Created
+                  </SortableTableHead>
                   ) : null}
                   {view.shows("updated") ? (
-                  <TableCell className="text-muted-foreground">
-                    <RelativeTime iso={r.updatedAt} display={view.dates} />
-                  </TableCell>
+                  <TableHead>Last update</TableHead>
                   ) : null}
-                  <TableCell>
-                    <span className="flex items-center justify-end gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Delete ${r.title}`}
-                        onClick={() => setDeleting(r)}
-                      >
-                        <Trash2 />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Duplicate ${r.title}`}
-                        onClick={() => onDuplicate(r)}
-                      >
-                        <Copy />
-                      </Button>
-                    </span>
-                  </TableCell>
+                  <TableHead className="w-32 text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableCard>
-      )}
+              </TableHeader>
+              <TableBody>
+                {visible.map((r) => (
+                  <TableRow
+                    key={r.id}
+                    data-state={selected.includes(r.id) ? "selected" : undefined}
+                  >
+                    {selecting ? (
+                      <TableCell>
+                        <Checkbox
+                          checked={selected.includes(r.id)}
+                          onCheckedChange={() =>
+                            setSelected((cur) =>
+                              cur.includes(r.id)
+                                ? cur.filter((id) => id !== r.id)
+                                : [...cur, r.id],
+                            )
+                          }
+                          aria-label={`Select ${r.title}`}
+                          // Not decoration: Tab scrolls a focused row flush with
+                          // the workspace's edge, and the ring paints outside
+                          // the box, so it would be cut.
+                          className="scroll-my-1"
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell className="max-w-64">
+                      {/* The name turns to the primary colour under the
+                          pointer, as it does in every other list. It used to
+                          underline here and nowhere else. */}
+                      <button
+                        type="button"
+                        data-slot="report-link"
+                        onClick={() => onOpen(r.id)}
+                        className="hover:text-primary-ink focus-visible:ring-ring block max-w-full scroll-m-1 truncate rounded text-left font-medium focus-visible:ring-2 focus-visible:outline-none"
+                      >
+                        {r.title}
+                      </button>
+                    </TableCell>
+                    {view.shows("createdBy") ? (
+                    <TableCell>
+                      <PersonCell name={r.creator.name} email={r.creator.email} />
+                    </TableCell>
+                    ) : null}
+                    {view.shows("created") ? (
+                    <TableCell className="text-muted-foreground">
+                      <RelativeTime iso={r.createdAt} display={view.dates} />
+                    </TableCell>
+                    ) : null}
+                    {view.shows("updated") ? (
+                    <TableCell className="text-muted-foreground">
+                      <RelativeTime iso={r.updatedAt} display={view.dates} />
+                    </TableCell>
+                    ) : null}
+                    <TableCell>
+                      <span className="flex items-center justify-end gap-0.5">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Delete ${r.title}`}
+                          onClick={() => setDeleting(r)}
+                        >
+                          <Trash2 />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Duplicate ${r.title}`}
+                          onClick={() => onDuplicate(r)}
+                        >
+                          <Copy />
+                        </Button>
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableCard>
+        )}
 
-      <ConfirmDialog
-        open={deletingMany}
-        onOpenChange={(o) => {
-          if (!o) setDeletingMany(false);
-        }}
-        title={`Delete ${selected.length} dashboard${selected.length === 1 ? "" : "s"}?`}
-        description="The dashboards and their layouts are deleted for everyone. The data behind them is not touched."
-        confirmLabel="Delete dashboards"
-        destructive
-        onConfirm={() => {
-          for (const r of reports) if (selected.includes(r.id)) onDelete(r);
-          setSelected([]);
-          setDeletingMany(false);
-        }}
-      />
+        <ConfirmDialog
+          open={deletingMany}
+          onOpenChange={(o) => {
+            if (!o) setDeletingMany(false);
+          }}
+          title={`Delete ${selected.length} dashboard${selected.length === 1 ? "" : "s"}?`}
+          description="The dashboards and their layouts are deleted for everyone. The data behind them is not touched."
+          confirmLabel="Delete dashboards"
+          destructive
+          onConfirm={() => {
+            for (const r of reports) if (selected.includes(r.id)) onDelete(r);
+            setSelected([]);
+            setDeletingMany(false);
+          }}
+        />
 
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(o) => {
-          if (!o) setDeleting(null);
-        }}
-        title={`Delete “${deleting?.title ?? ""}”?`}
-        description="The dashboard and its layout are deleted for everyone. The data behind it is not touched."
-        confirmLabel="Delete dashboard"
-        destructive
-        onConfirm={() => {
-          if (deleting) onDelete(deleting);
-          setDeleting(null);
-        }}
-      />
-    </div>
+        <ConfirmDialog
+          open={deleting !== null}
+          onOpenChange={(o) => {
+            if (!o) setDeleting(null);
+          }}
+          title={`Delete “${deleting?.title ?? ""}”?`}
+          description="The dashboard and its layout are deleted for everyone. The data behind it is not touched."
+          confirmLabel="Delete dashboard"
+          destructive
+          onConfirm={() => {
+            if (deleting) onDelete(deleting);
+            setDeleting(null);
+          }}
+        />
+      </div>
+    </>
   );
 }
 
@@ -6615,6 +6641,7 @@ const REPORT_CSS = `
  */
 export function DashboardWorkspace({
   className,
+  navSlot,
   reports: initial = SAMPLE_REPORTS,
   tripsUrl = DATASETS.trips.url,
   eventsUrl = DATASETS.events.url,
@@ -6628,6 +6655,13 @@ export function DashboardWorkspace({
   onExportReport,
 }: {
   className?: string;
+  /**
+   * The shell's own control -- hiding its navigation. Drawn first in the band
+   * of every view, the list and the editor alike, so it is in one place
+   * whatever the tool is showing. A block standing on its own passes nothing
+   * and the band's first slot collapses.
+   */
+  navSlot?: React.ReactNode;
   reports?: Report[];
   /** The MDS trips CSV the trips charts read. */
   tripsUrl?: string;
@@ -6720,6 +6754,7 @@ export function DashboardWorkspace({
       <style>{REPORT_CSS}</style>
       {current ? (
         <ReportView
+          navSlot={navSlot}
           report={current}
           states={states}
           styles={styles}
@@ -6732,6 +6767,7 @@ export function DashboardWorkspace({
         />
       ) : (
         <ReportList
+          navSlot={navSlot}
           reports={reports}
           status={status}
           onRetry={onRetry}

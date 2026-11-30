@@ -197,7 +197,7 @@ test("a new regulation is created from a type, edited and saved", async ({ page 
   await root.getByRole("button", { name: "Create regulation" }).click();
   await expect(root.getByText("All changes saved")).toBeVisible();
 
-  await root.getByRole("button", { name: "Regulations", exact: true }).click();
+  await root.getByRole("button", { name: "Back to regulations" }).click();
   // The list opens on active regulations, and the new one starts today.
   await expect(root.locator("[data-slot=regulation-link]")).toHaveCount(before + 1);
 });
@@ -210,7 +210,7 @@ test("leaving with unsaved changes asks first, and Keep editing keeps them", asy
   await root.getByRole("spinbutton", { name: "Speed limit" }).fill("20");
   await expect(root.getByText("Unsaved changes")).toBeVisible();
 
-  await root.getByRole("button", { name: "Regulations", exact: true }).click();
+  await root.getByRole("button", { name: "Back to regulations" }).click();
   const confirm = page.getByRole("alertdialog", { name: "Leave without saving?" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Keep editing" }).click();

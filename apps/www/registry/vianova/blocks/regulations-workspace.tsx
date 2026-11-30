@@ -4,7 +4,6 @@ import * as React from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   Copy,
   Download,
@@ -188,6 +187,11 @@ import {
   type DateDisplay,
   type ViewColumn,
 } from "@/registry/vianova/patterns/table-settings";
+import {
+  ToolBand,
+  ToolBandBack,
+  ToolBandTitle,
+} from "@/registry/vianova/patterns/tool-band";
 import { cn } from "@/registry/vianova/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -401,6 +405,7 @@ type View =
  */
 export function RegulationsWorkspace({
   className,
+  navSlot,
   regulations: initial = SAMPLE_REGULATIONS,
   status = "ready",
   geocode,
@@ -411,6 +416,13 @@ export function RegulationsWorkspace({
   onOpenAlerts,
 }: {
   className?: string;
+  /**
+   * The shell's own control -- hiding its navigation. Drawn first in the band
+   * of every view, the list and the editor alike, so it is in one place
+   * whatever the tool is showing. A block standing on its own passes nothing
+   * and the band's first slot collapses.
+   */
+  navSlot?: React.ReactNode;
   regulations?: Regulation[];
   status?: "ready" | "loading" | "error";
   /** Looks up places for the map's search field. Omitted, there is none. */
@@ -506,6 +518,7 @@ export function RegulationsWorkspace({
           // A different regulation is a different form: nothing typed into one
           // may leak into the next.
           key={view.id}
+          navSlot={navSlot}
           saved={saved}
           initialDraft={drafts[view.id] ?? (saved ? cloneRegulation(saved) : undefined)}
           isNew={view.isNew}
@@ -573,6 +586,7 @@ export function RegulationsWorkspace({
         />
       ) : (
         <RegulationList
+          navSlot={navSlot}
           regulations={regulations}
           status={status}
           alerts={alerts}
@@ -631,6 +645,7 @@ const REGULATION_COLUMNS: ViewColumn[] = [
 ];
 
 function RegulationList({
+  navSlot,
   regulations,
   status,
   alerts,
@@ -641,6 +656,7 @@ function RegulationList({
   onOpen,
   onDownload,
 }: {
+  navSlot?: React.ReactNode;
   regulations: Regulation[];
   status: "ready" | "loading" | "error";
   /** Whether the scope has the Alerts tool, and so whether rows may say so. */
@@ -678,168 +694,171 @@ function RegulationList({
   const narrowed = Boolean(query) || statusFilter !== "all" || active > 0;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="space-y-1">
-          <h2 className="text-xl font-semibold tracking-tight">Regulations</h2>
-          <p className="text-muted-foreground text-sm">
-            Where and when operators&apos; vehicles may ride, park and be deployed.
-          </p>
-        </div>
-        <Button onClick={onCreate}>
-          <Plus data-icon="inline-start" />
-          Create regulation
-        </Button>
-      </header>
-
-      {notice ? (
-        <Alert>
-          <Info />
-          <AlertTitle>{notice}</AlertTitle>
-          <AlertAction>
-            <Button variant="ghost" size="xs" onClick={onDismissNotice}>
-              Dismiss
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="min-w-48 flex-1">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search regulations"
-            aria-label="Search regulations"
-          />
-        </InputGroup>
-        <Select
-          value={statusFilter}
-          items={STATUS_FILTERS}
-          onValueChange={(v) => setStatusFilter((v ?? "all") as StatusFilter)}
-        >
-          <SelectTrigger className="w-40" aria-label="Status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((k) => (
-              <SelectItem key={k} value={k}>
-                {STATUS_FILTERS[k]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FiltersPopover value={filters} onChange={setFilters} count={active} />
-        <TableSettings {...view.settings} />
-      </div>
-
-      {status === "loading" ? (
-        <div role="status" aria-label="Loading regulations" className="space-y-2 rounded-lg border p-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="flex items-center gap-4">
-              <Skeleton className="size-6 rounded-md" />
-              <Skeleton className="h-4 flex-1" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          ))}
-        </div>
-      ) : status === "error" ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <TriangleAlert />
-            </EmptyMedia>
-            <EmptyTitle>Couldn&apos;t load your regulations</EmptyTitle>
-            <EmptyDescription>Something went wrong on our side. Nothing was changed.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={onRetry}>
-              Try again
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : visible.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">{narrowed ? <Search /> : <Scale />}</EmptyMedia>
-            <EmptyTitle>{narrowed ? "No regulations match" : "No regulations yet"}</EmptyTitle>
-            <EmptyDescription>
-              {narrowed
-                ? "Try another status, or clear the search and filters."
-                : "A regulation tells operators where their vehicles may ride, park or be deployed."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {narrowed ? (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setQuery("");
-                  setStatusFilter("all");
-                  setFilters(NO_FILTERS);
-                }}
-              >
-                Show all regulations
+    <>
+      {/* The tool's name and the one thing this view makes. The line that read
+          "Where and when operators' vehicles may ride, park and be deployed"
+          does not travel: it introduces the tool to someone arriving, and the
+          band stays on screen for the whole session. */}
+      <ToolBand
+        nav={navSlot}
+        title="Regulations"
+        actions={
+          <Button onClick={onCreate}>
+            <Plus data-icon="inline-start" />
+            Create regulation
+          </Button>
+        }
+      />
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+        {notice ? (
+          <Alert>
+            <Info />
+            <AlertTitle>{notice}</AlertTitle>
+            <AlertAction>
+              <Button variant="ghost" size="xs" onClick={onDismissNotice}>
+                Dismiss
               </Button>
-            ) : (
-              <Button onClick={onCreate}>
-                <Plus data-icon="inline-start" />
-                Create regulation
-              </Button>
-            )}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <TableCard>
-          <Table inset>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-28">Rules</TableHead>
-                <TableHead>Name</TableHead>
-                {view.shows("status") ? (
-                <TableHead className="hidden sm:table-cell">Status</TableHead>
-                ) : null}
-                {view.shows("created") ? (
-                <TableHead className="hidden lg:table-cell">
-                  <button
-                    type="button"
-                    onClick={() => setSort((s) => (s === "desc" ? "asc" : "desc"))}
-                    className="hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded-sm focus-visible:ring-[3px] focus-visible:outline-none"
-                    aria-label={`Created, sorted ${sort === "desc" ? "newest first" : "oldest first"}`}
-                  >
-                    Created
-                    {sort === "desc" ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}
-                  </button>
-                </TableHead>
-                ) : null}
-                {view.shows("updated") ? (
-                <TableHead className="hidden sm:table-cell">Last update</TableHead>
-                ) : null}
-                <TableHead className="w-20">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((reg) => (
-                <RegulationRow
-                  key={reg.id}
-                  reg={reg}
-                  alerts={alerts && reg.rules.some(ruleAlerts)}
-                  shows={view.shows}
-                  dates={view.dates}
-                  onOpen={() => onOpen(reg.id)}
-                  onDownload={() => onDownload(reg)}
-                />
+            </AlertAction>
+          </Alert>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <InputGroup className="min-w-48 flex-1">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search regulations"
+              aria-label="Search regulations"
+            />
+          </InputGroup>
+          <Select
+            value={statusFilter}
+            items={STATUS_FILTERS}
+            onValueChange={(v) => setStatusFilter((v ?? "all") as StatusFilter)}
+          >
+            <SelectTrigger className="w-40" aria-label="Status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {STATUS_FILTERS[k]}
+                </SelectItem>
               ))}
-            </TableBody>
-          </Table>
-        </TableCard>
-      )}
-    </div>
+            </SelectContent>
+          </Select>
+          <FiltersPopover value={filters} onChange={setFilters} count={active} />
+          <TableSettings {...view.settings} />
+        </div>
+
+        {status === "loading" ? (
+          <div role="status" aria-label="Loading regulations" className="space-y-2 rounded-lg border p-3">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="size-6 rounded-md" />
+                <Skeleton className="h-4 flex-1" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+        ) : status === "error" ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <TriangleAlert />
+              </EmptyMedia>
+              <EmptyTitle>Couldn&apos;t load your regulations</EmptyTitle>
+              <EmptyDescription>Something went wrong on our side. Nothing was changed.</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={onRetry}>
+                Try again
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : visible.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">{narrowed ? <Search /> : <Scale />}</EmptyMedia>
+              <EmptyTitle>{narrowed ? "No regulations match" : "No regulations yet"}</EmptyTitle>
+              <EmptyDescription>
+                {narrowed
+                  ? "Try another status, or clear the search and filters."
+                  : "A regulation tells operators where their vehicles may ride, park or be deployed."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              {narrowed ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setStatusFilter("all");
+                    setFilters(NO_FILTERS);
+                  }}
+                >
+                  Show all regulations
+                </Button>
+              ) : (
+                <Button onClick={onCreate}>
+                  <Plus data-icon="inline-start" />
+                  Create regulation
+                </Button>
+              )}
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <TableCard>
+            <Table inset>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">Rules</TableHead>
+                  <TableHead>Name</TableHead>
+                  {view.shows("status") ? (
+                  <TableHead className="hidden sm:table-cell">Status</TableHead>
+                  ) : null}
+                  {view.shows("created") ? (
+                  <TableHead className="hidden lg:table-cell">
+                    <button
+                      type="button"
+                      onClick={() => setSort((s) => (s === "desc" ? "asc" : "desc"))}
+                      className="hover:text-foreground focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded-sm focus-visible:ring-[3px] focus-visible:outline-none"
+                      aria-label={`Created, sorted ${sort === "desc" ? "newest first" : "oldest first"}`}
+                    >
+                      Created
+                      {sort === "desc" ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}
+                    </button>
+                  </TableHead>
+                  ) : null}
+                  {view.shows("updated") ? (
+                  <TableHead className="hidden sm:table-cell">Last update</TableHead>
+                  ) : null}
+                  <TableHead className="w-20">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visible.map((reg) => (
+                  <RegulationRow
+                    key={reg.id}
+                    reg={reg}
+                    alerts={alerts && reg.rules.some(ruleAlerts)}
+                    shows={view.shows}
+                    dates={view.dates}
+                    onOpen={() => onOpen(reg.id)}
+                    onDownload={() => onDownload(reg)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </TableCard>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -1175,6 +1194,7 @@ function NewRegulationDialog({
 /* -------------------------------------------------------------------------- */
 
 function RegulationEditor({
+  navSlot,
   saved,
   initialDraft,
   isNew,
@@ -1190,6 +1210,7 @@ function RegulationEditor({
   onDuplicate,
   onClose,
 }: {
+  navSlot?: React.ReactNode;
   saved?: Regulation;
   initialDraft?: Regulation;
   isNew: boolean;
@@ -1553,12 +1574,18 @@ function RegulationEditor({
           </div>
         ) : (
           <>
-        <header className="space-y-2 border-b px-4 pt-3 pb-3 lg:pb-4">
-          <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="-ml-2" onClick={back}>
-              <ArrowLeft data-icon="inline-start" />
-              Regulations
-            </Button>
+        {/* The editor's first row is the band, like every other screen in
+            every other tool: the shell's control hard left, the way back, the
+            name of the thing being edited, and the one menu that acts on it.
+            This was a hand-rolled `<header>` whose first row was a ghost
+            "← Regulations" text button with the menu pushed to the far side,
+            and whose title was `text-xl` -- so the editor was the only screen
+            in the product whose first row was a different row, and the only
+            one that dropped the shell's control. What was below the title
+            stays below it. */}
+        <ToolBand
+          nav={navSlot}
+          actions={
             <RegulationMenu
               draft={draft}
               isNew={isNew}
@@ -1571,14 +1598,10 @@ function RegulationEditor({
               onDeactivate={() => setConfirmDeactivate(true)}
               onReactivate={() => update({ deactivated: false })}
             />
-          </div>
-          {/* The kicker is a row of its own only where height is cheap; on a
-              phone the type joins the status badges below. */}
-          <p className="text-muted-foreground hidden items-center gap-1.5 text-xs font-medium tracking-wide uppercase lg:flex">
-            <RuleTypeIcon type={draft.kind} size="sm" />
-            {RULE_TYPES[draft.kind].label}
-          </p>
-          <h2 className="text-xl font-semibold tracking-tight">
+          }
+        >
+          <ToolBandBack label="regulations" onClick={back} />
+          <ToolBandTitle className="flex-1 overflow-visible">
             <InlineEdit
               variant="title"
               label="Regulation name"
@@ -1586,9 +1609,15 @@ function RegulationEditor({
               onValueChange={(name) => update({ name })}
               validate={(v) => (v.trim() ? null : "Give the regulation a name.")}
             />
-          </h2>
+          </ToolBandTitle>
+        </ToolBand>
+        <header className="space-y-2 border-b px-4 pt-1 pb-3 lg:pb-4">
+          {/* The type joins the badges at every width now, rather than holding
+              a row of its own above the title on the desktop: with the name in
+              the band above, a kicker line would be a third row carrying two
+              words. */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="lg:hidden">
+            <Badge variant="outline">
               <RuleTypeIcon type={draft.kind} size="sm" />
               {RULE_TYPES[draft.kind].label}
             </Badge>

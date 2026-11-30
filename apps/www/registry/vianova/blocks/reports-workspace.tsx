@@ -106,6 +106,7 @@ import {
   type ViewColumn,
 } from "@/registry/vianova/patterns/table-settings";
 import { TableCard } from "@/registry/vianova/patterns/table-card";
+import { ToolBand } from "@/registry/vianova/patterns/tool-band";
 import { cn } from "@/registry/vianova/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -567,6 +568,7 @@ const RESTORE_SECONDS = 10;
 
 export function ReportsWorkspace({
   className,
+  navSlot,
   reports: initial = SAMPLE_REPORTS,
   status = "ready",
   scope = "MVV region · MyRadl",
@@ -580,6 +582,12 @@ export function ReportsWorkspace({
   onDownload,
 }: {
   className?: string;
+  /**
+   * The shell's own control -- hiding its navigation. Drawn first in the band,
+   * so it is in one place whatever the tool is showing. A block standing on
+   * its own passes nothing and the band's first slot collapses.
+   */
+  navSlot?: React.ReactNode;
   reports?: Report[];
   status?: "ready" | "loading" | "error";
   scope?: string;
@@ -758,24 +766,24 @@ export function ReportsWorkspace({
           className,
         )}
       >
-        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold tracking-tight">
-                All your reports
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                Monthly reports made on the 1st, and the exports you and your
-                colleagues take from a dashboard or a saved map.
-              </p>
-            </div>
-            {/* One page per scope. Saying which scope is the only reason a
-                user can trust that the list is complete. */}
+        {/* "Reports", not "All your reports": the band says which tool you are
+            in, the same way the rail entry does, and the list says whose
+            reports it holds by having a Created by column. The description --
+            monthly reports and the exports colleagues take -- does not travel
+            here, because it introduces the tool once and the band is on screen
+            for the whole session. The scope badge does travel, as the band's
+            action: saying which scope the list covers is the only reason a
+            reader can trust that the list is complete. */}
+        <ToolBand
+          nav={navSlot}
+          title="Reports"
+          actions={
             <Badge variant="secondary" className="shrink-0">
               {scope}
             </Badge>
-          </header>
-
+          }
+        />
+        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
           {/* Filters. Period and territory come from the design; "Created by"
               is here because every export in the scope is listed, so you need
               a way back to your own. */}
