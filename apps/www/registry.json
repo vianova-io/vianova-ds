@@ -261,7 +261,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/compare.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/compare.ts"
         }
       ],
       "dependencies": [
@@ -302,7 +303,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/districts.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/districts.ts"
         }
       ],
       "registryDependencies": [
@@ -346,7 +348,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/fleet-report.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/fleet-report.ts"
         }
       ],
       "registryDependencies": [
@@ -3182,7 +3185,8 @@
       "files": [
         {
           "path": "registry/vianova/product/date-compare-panel.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/date-compare-panel.tsx"
         }
       ],
       "meta": {
@@ -4250,7 +4254,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/nav-rail.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/nav-rail.tsx"
         }
       ],
       "meta": {
