@@ -1507,7 +1507,7 @@ function DeadlineDialog({
             </div>
             <p
               id={`${id}-hint`}
-              className={cn("text-xs", valid ? "text-muted-foreground" : "text-destructive")}
+              className={cn("text-xs", valid ? "text-muted-foreground" : "text-destructive-ink")}
             >
               {valid
                 ? "A report is abandoned after 7 days, so there is nothing to count past that."
@@ -2109,7 +2109,7 @@ export function OperatorResponseTimesWorkspace({
                     <button
                       type="button"
                       onClick={() => setDeadline(target.deadlineHours)}
-                      className="text-primary focus-visible:ring-ring rounded underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                      className="text-primary-ink focus-visible:ring-ring rounded underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
                     >
                       Back to {formatDeadline(target.deadlineHours)}
                     </button>

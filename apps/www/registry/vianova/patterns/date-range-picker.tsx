@@ -31,6 +31,9 @@ export function DateRangePicker({
   presets,
   numberOfMonths = 2,
   defaultMonth,
+  startMonth,
+  endMonth,
+  captionLayout,
   locale,
   placeholder = "Pick a date range",
   align = "start",
@@ -44,6 +47,17 @@ export function DateRangePicker({
   presets?: DateRangePreset[];
   numberOfMonths?: number;
   defaultMonth?: Date;
+  /**
+   * How far the year dropdown reaches.
+   *
+   * These have to be named here rather than left to `...props`: that spread
+   * lands on the trigger `Button`, not on the calendar, so without them a
+   * caller cannot bound the years at all -- and this is the pattern a layer
+   * date filter is built from.
+   */
+  startMonth?: Date;
+  endMonth?: Date;
+  captionLayout?: React.ComponentProps<typeof Calendar>["captionLayout"];
   /**
    * A full date-fns locale. react-day-picker accepts a partial one, but the
    * trigger label formats with date-fns, which needs the whole object.
@@ -111,6 +125,9 @@ export function DateRangePicker({
             onSelect={apply}
             numberOfMonths={numberOfMonths}
             defaultMonth={defaultMonth ?? range?.from}
+            startMonth={startMonth}
+            endMonth={endMonth}
+            captionLayout={captionLayout}
             locale={locale}
           />
         </div>
