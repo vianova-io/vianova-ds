@@ -9,6 +9,10 @@ export default function CheckboxDefault() {
         Show district labels
       </Label>
       <Label>
+        <Checkbox indeterminate />
+        Some layers visible
+      </Label>
+      <Label>
         <Checkbox />
         Cluster nearby points
       </Label>

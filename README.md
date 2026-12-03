@@ -40,6 +40,25 @@ npx shadcn@latest add @vianova/vianova-theme   # tokens first
 npx shadcn@latest add @vianova/button
 ```
 
+**Where the files land.** Every item states its own destination, written against
+your aliases rather than against a path, so installing mirrors the layout here
+under directories you chose:
+
+| Source | Target | With stock aliases | Vendoring our tree |
+|---|---|---|---|
+| `registry/vianova/ui/button.tsx` | `@ui/button.tsx` | `components/ui/button.tsx` | `registry/vianova/ui/button.tsx` |
+| `registry/vianova/patterns/tool-band.tsx` | `@components/patterns/tool-band.tsx` | `components/patterns/tool-band.tsx` | `registry/vianova/patterns/tool-band.tsx` |
+| `registry/vianova/product/data-grid.tsx` | `@components/product/data-grid.tsx` | `components/product/data-grid.tsx` | `registry/vianova/product/data-grid.tsx` |
+| `registry/vianova/lib/utils.ts` | `@lib/utils.ts` | `lib/utils.ts` | `registry/vianova/lib/utils.ts` |
+
+Nothing to configure: the four aliases `shadcn init` already writes
+(`components`, `ui`, `lib`, `hooks`) are the only ones used. **Install with
+shadcn 4 or newer** — resolving an `@alias/`-prefixed target is a 4.x feature,
+and older CLIs take the target literally.
+
+Patterns and product components stay out of your `ui/` deliberately: that is the
+directory `shadcn add` rewrites when you re-pull a primitive from upstream.
+
 ## Tokens
 
 **Source of truth: the upstream Figma library**, captured read-only into
