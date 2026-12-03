@@ -365,7 +365,7 @@ function toastFallbackName(toastItem: { title?: React.ReactNode; description?: R
   return typeof toastItem.description === "string" ? toastItem.description : "Notification"
 }
 
-function ToastList() {
+function ToastList({ closeLabel = "Close toast" }: { closeLabel?: string }) {
   const { toasts } = ToastPrimitive.useToastManager()
 
   return toasts.map((toastItem) => (
@@ -377,7 +377,7 @@ function ToastList() {
           <ToastDescription />
         </div>
         <ToastAction />
-        <ToastClose />
+        <ToastClose aria-label={closeLabel} />
       </ToastContent>
     </Toast>
   ))
@@ -388,6 +388,7 @@ function Toaster({
   toastManager = toast,
   label,
   hotkey,
+  closeLabel,
   ...props
 }: ToastPrimitive.Provider.Props & {
   /**
@@ -405,13 +406,15 @@ function Toaster({
    * leaves F6 to `StatusToaster`.
    */
   hotkey?: string
+  /** The close button's accessible name, "Close toast" by default; a localised app passes its own. */
+  closeLabel?: string
 }) {
   return (
     <ToastProvider toastManager={toastManager} {...props}>
       {children}
       <ToastPortal>
         <ToastViewport label={label} hotkey={hotkey}>
-          <ToastList />
+          <ToastList closeLabel={closeLabel} />
         </ToastViewport>
       </ToastPortal>
     </ToastProvider>
