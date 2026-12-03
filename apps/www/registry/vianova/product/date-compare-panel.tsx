@@ -106,6 +106,7 @@ export function DateComparePanel({
   shortcuts = DATE_SHORTCUTS,
   weekStartsOn = 1,
   today,
+  defaultOpen,
   noun = "rows",
   className,
   ...props
@@ -146,6 +147,18 @@ export function DateComparePanel({
   weekStartsOn?: 0 | 1;
   /** Injectable for tests and stories; defaults to the real today. */
   today?: Date;
+  /**
+   * Open the "Select a period" popover on mount.
+   *
+   * For examples and audits, following `BasemapSwitcher`: a closed popover
+   * renders nothing, so the staged editor inside it -- the two-month
+   * calendar, the day chips, the hour range -- sits outside every crawl.
+   * Nothing for axe to read, nothing to tab through, nothing to screenshot.
+   *
+   * Only the main period field honours it. Two popovers open at once is not
+   * a state this panel has.
+   */
+  defaultOpen?: boolean;
   noun?: string;
 }) {
   const days = periodLength(filter.period);
@@ -213,6 +226,7 @@ export function DateComparePanel({
               shortcuts={shortcuts}
               weekStartsOn={weekStartsOn}
               today={today}
+              defaultOpen={defaultOpen}
             />
 
             {comparing ? (
@@ -283,6 +297,7 @@ function TemporalField({
   shortcuts,
   weekStartsOn,
   today,
+  defaultOpen,
 }: {
   label: string;
   value: TemporalFilter | undefined;
@@ -291,8 +306,9 @@ function TemporalField({
   shortcuts: readonly DateShortcut[];
   weekStartsOn: 0 | 1;
   today?: Date;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen ?? false);
 
   return (
     <InputGroup>
