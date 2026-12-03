@@ -155,7 +155,7 @@ const patternNames = existsSync(PATTERNS)
   : [];
 
 const allNames = [...uiNames, ...productNames, ...patternNames];
-const dirOf = (name: string) =>
+const dirOf = (name: string): RegistryDir =>
   productNames.includes(name) ? "product" : patternNames.includes(name) ? "patterns" : "ui";
 
 /** Every lib/*.ts is installable on its own; components declare what they use. */
@@ -235,6 +235,50 @@ const components = allNames.map((name) => {
   };
 });
 
+/**
+ * Where an installed file lands.
+ *
+ * Given no `target`, shadcn derives the destination from `type` alone: every
+ * registry:ui file goes to the consumer's `ui` alias regardless of the
+ * directory it came from. It then tries to recover any subdirectory by looking
+ * for the alias's own leaf segment inside the source path -- which finds `ui`
+ * in `registry/vianova/ui/button.tsx` and finds nothing in
+ * `registry/vianova/patterns/tool-band.tsx`, so the pattern is flattened to
+ * `<ui>/tool-band.tsx`. That silently folds patterns/ and product/ into ui/:
+ * all 71 of them, so a consumer who already keeps our tree gets a second copy
+ * of each in the wrong directory, and the split that ui/ vs product/ vs
+ * patterns/ exists to maintain is lost on the way out of the registry.
+ *
+ * So every file states its destination. The target is written against the
+ * consumer's aliases (`@components/`, `@ui/`, `@lib/`, `@hooks/` -- resolved by
+ * shadcn >= 4), never against a path: a plain target would be resolved from the
+ * project root and would hardcode OUR directory names into every consumer.
+ * patterns/, product/ and blocks/ hang off `@components/` because that is the
+ * alias shadcn's own import rewriter sends `@/registry/vianova/<dir>/x` to, so
+ * the file arrives exactly where the imports in it point.
+ */
+const TARGET_ALIAS = {
+  ui: "ui",
+  lib: "lib",
+  hooks: "hooks",
+  // Not ui/: these keep their own directory under the components alias.
+  patterns: "components",
+  product: "components",
+  blocks: "components",
+} as const;
+
+type RegistryDir = keyof typeof TARGET_ALIAS;
+
+function file(dir: RegistryDir, name: string, ext: ".ts" | ".tsx", type: string) {
+  const alias = TARGET_ALIAS[dir];
+  const subdir = alias === "components" ? `${dir}/` : "";
+  return {
+    path: `registry/vianova/${dir}/${name}${ext}`,
+    type,
+    target: `@${alias}/${subdir}${name}${ext}`,
+  };
+}
+
 // --- registry.json -----------------------------------------------------------
 
 const items = [
@@ -245,7 +289,7 @@ const items = [
       type: "registry:lib",
       title: titleCase(l),
       description: LIB_DESCRIPTION[l] ?? `${titleCase(l)} helpers.`,
-      files: [{ path: `registry/vianova/lib/${l}.ts`, type: "registry:lib" }],
+      files: [file("lib", l, ".ts", "registry:lib")],
       ...(externalDeps(source).length ? { dependencies: externalDeps(source) } : {}),
       ...(registryDeps(source).length ? { registryDependencies: registryDeps(source) } : {}),
     };
@@ -255,7 +299,7 @@ const items = [
     type: "registry:hook",
     title: titleCase(h),
     description: `${titleCase(h)} hook.`,
-    files: [{ path: `registry/vianova/hooks/${h}.ts`, type: "registry:hook" }],
+    files: [file("hooks", h, ".ts", "registry:hook")],
     dependencies: externalDeps(readFileSync(join(HOOKS, `${h}.ts`), "utf8")),
   })),
   ...blocks.map((b) => ({
@@ -265,7 +309,7 @@ const items = [
     description: b.description,
     ...(b.dependencies.length ? { dependencies: b.dependencies } : {}),
     registryDependencies: [...new Set(["@vianova/utils", ...b.registryDependencies])].sort(),
-    files: [{ path: `registry/vianova/blocks/${b.name}.tsx`, type: "registry:block" }],
+    files: [file("blocks", b.name, ".tsx", "registry:block")],
     meta: { status: "stable" },
   })),
   ...components.map((c) => ({
@@ -280,7 +324,7 @@ const items = [
     // undeclared dep produces an install that looks fine and then fails to
     // compile on a file that was never written.
     registryDependencies: [...new Set(["@vianova/utils", ...c.registryDependencies])].sort(),
-    files: [{ path: `registry/vianova/${c.dir}/${c.name}.tsx`, type: "registry:ui" }],
+    files: [file(c.dir, c.name, ".tsx", "registry:ui")],
     meta: { status: c.status },
   })),
 ];

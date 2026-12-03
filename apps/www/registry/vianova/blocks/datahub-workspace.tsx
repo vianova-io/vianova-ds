@@ -103,6 +103,7 @@ import {
   type SortDirection,
 } from "@/registry/vianova/patterns/table-card";
 import {
+  ToolBand,
   ToolBandBack,
   ToolBandTitle,
 } from "@/registry/vianova/patterns/tool-band";
@@ -917,12 +918,18 @@ function Fact({
 }
 
 function DatasetDetail({
+  navSlot,
   dataset,
   saveFailed,
   onBack,
   onChange,
   onDelete,
 }: {
+  /**
+   * The shell's own control. The band draws it on every screen of the tool,
+   * so opening a dataset does not take away the way out of the tool.
+   */
+  navSlot?: React.ReactNode;
   dataset: Dataset;
   /** The last change to a category's colour or logo could not be saved. */
   saveFailed: boolean;
@@ -936,163 +943,166 @@ function DatasetDetail({
   React.useEffect(() => setDraft(dataset.description), [dataset.description]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-      <div className="flex items-center gap-3">
+    <>
+      {/* The dataset's name is the tool's first row, not a heading inside the
+          measure: the way back to the list, then what you opened. */}
+      <ToolBand nav={navSlot}>
         <ToolBandBack label="data" onClick={onBack} />
         <ToolBandTitle>{dataset.title}</ToolBandTitle>
-      </div>
+      </ToolBand>
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+        {saveFailed ? (
+          <Alert variant="destructive">
+            <TriangleAlert />
+            <AlertTitle>Couldn&apos;t save your logos</AlertTitle>
+            <AlertDescription>
+              This browser&apos;s storage is full or blocked, so the map
+              won&apos;t see these changes and they will be lost on reload.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      {saveFailed ? (
-        <Alert variant="destructive">
-          <TriangleAlert />
-          <AlertTitle>Couldn&apos;t save your logos</AlertTitle>
-          <AlertDescription>
-            This browser&apos;s storage is full or blocked, so the map
-            won&apos;t see these changes and they will be lost on reload.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
-        <div className="min-w-0 space-y-4">
-          <DatasetMap dataset={dataset} />
-          <section className="bg-card h-fit rounded-xl border">
-            <h3 className="border-b px-4 py-3 text-sm font-medium">
-              Data information
-            </h3>
-            <div className="space-y-4 p-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={`${dataset.id}-description`}
-                  className="text-muted-foreground flex items-center gap-1 text-xs"
-                >
-                  Description
-                  {dataset.aiGenerated ? (
-                    <Sparkles className="size-3" aria-label="AI-generated" />
-                  ) : null}
-                </label>
-                <Textarea
-                  id={`${dataset.id}-description`}
-                  value={draft}
-                  placeholder="Describe what this data contains"
-                  rows={3}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={() =>
-                    draft !== dataset.description &&
-                    onChange({ ...dataset, description: draft })
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+          <div className="min-w-0 space-y-4">
+            <DatasetMap dataset={dataset} />
+            <section className="bg-card h-fit rounded-xl border">
+              <h3 className="border-b px-4 py-3 text-sm font-medium">
+                Data information
+              </h3>
+              <div className="space-y-4 p-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor={`${dataset.id}-description`}
+                    className="text-muted-foreground flex items-center gap-1 text-xs"
+                  >
+                    Description
+                    {dataset.aiGenerated ? (
+                      <Sparkles className="size-3" aria-label="AI-generated" />
+                    ) : null}
+                  </label>
+                  <Textarea
+                    id={`${dataset.id}-description`}
+                    value={draft}
+                    placeholder="Describe what this data contains"
+                    rows={3}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={() =>
+                      draft !== dataset.description &&
+                      onChange({ ...dataset, description: draft })
+                    }
+                  />
+                </div>
+                {dataset.rowRepresents ? (
+                  <p className="text-muted-foreground text-xs">
+                    Each row represents:{" "}
+                    <span className="text-foreground">
+                      {dataset.rowRepresents}
+                    </span>
+                  </p>
+                ) : null}
+                <dl className="grid grid-cols-2 gap-4">
+                  <Fact label="Owner">
+                    <Avatar className="size-5">
+                      <AvatarFallback className="text-[10px]">
+                        {dataset.owner
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="truncate">{dataset.owner}</span>
+                  </Fact>
+                  <Fact label="Uploaded at">
+                    {dateFormat.format(new Date(dataset.uploadedAt))}
+                  </Fact>
+                  <Fact label="Domain">
+                    <Badge variant="secondary">{dataset.domain}</Badge>
+                  </Fact>
+                  <Fact label="Date range">
+                    {dataset.dateRange
+                      ? `${dateFormat.format(new Date(dataset.dateRange[0]))} – ${dateFormat.format(new Date(dataset.dateRange[1]))}`
+                      : "—"}
+                  </Fact>
+                  <Fact label="Records">
+                    {count.format(dataset.rows)}{" "}
+                    {dataset.rows === 1 ? "row" : "rows"} /{" "}
+                    {dataset.columns.length}{" "}
+                    {dataset.columns.length === 1 ? "column" : "columns"}
+                  </Fact>
+                </dl>
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="destructive" size="sm">
+                      <Trash2 data-icon="inline-start" />
+                      Delete data
+                    </Button>
                   }
+                  title={`Delete ${dataset.title}?`}
+                  description="This removes the dataset and everything built on it. It cannot be undone."
+                  confirmLabel="Delete"
+                  destructive
+                  onConfirm={onDelete}
                 />
               </div>
-              {dataset.rowRepresents ? (
-                <p className="text-muted-foreground text-xs">
-                  Each row represents:{" "}
-                  <span className="text-foreground">
-                    {dataset.rowRepresents}
-                  </span>
-                </p>
-              ) : null}
-              <dl className="grid grid-cols-2 gap-4">
-                <Fact label="Owner">
-                  <Avatar className="size-5">
-                    <AvatarFallback className="text-[10px]">
-                      {dataset.owner
-                        .split(" ")
-                        .map((p) => p[0])
-                        .join("")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="truncate">{dataset.owner}</span>
-                </Fact>
-                <Fact label="Uploaded at">
-                  {dateFormat.format(new Date(dataset.uploadedAt))}
-                </Fact>
-                <Fact label="Domain">
-                  <Badge variant="secondary">{dataset.domain}</Badge>
-                </Fact>
-                <Fact label="Date range">
-                  {dataset.dateRange
-                    ? `${dateFormat.format(new Date(dataset.dateRange[0]))} – ${dateFormat.format(new Date(dataset.dateRange[1]))}`
-                    : "—"}
-                </Fact>
-                <Fact label="Records">
-                  {count.format(dataset.rows)}{" "}
-                  {dataset.rows === 1 ? "row" : "rows"} /{" "}
-                  {dataset.columns.length}{" "}
-                  {dataset.columns.length === 1 ? "column" : "columns"}
-                </Fact>
-              </dl>
-              <ConfirmDialog
-                trigger={
-                  <Button variant="destructive" size="sm">
-                    <Trash2 data-icon="inline-start" />
-                    Delete data
-                  </Button>
-                }
-                title={`Delete ${dataset.title}?`}
-                description="This removes the dataset and everything built on it. It cannot be undone."
-                confirmLabel="Delete"
-                destructive
-                onConfirm={onDelete}
-              />
+            </section>
+          </div>
+
+          <section className="bg-card min-w-0 rounded-xl border">
+            <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+              <h3 className="text-sm font-medium">Metadata preview</h3>
+            </div>
+            <div className="space-y-3 p-4">
+              <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+                <TabsList>
+                  <TabsTrigger value="columns">
+                    <Columns3 />
+                    Column description
+                  </TabsTrigger>
+                  <TabsTrigger value="preview">
+                    <Table2 />
+                    Data preview
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              {/* A fixed ceiling, so a 40-row preview scrolls inside its panel
+                  instead of pushing the delete button a screen away. */}
+              <div className="max-h-[28rem] overflow-auto">
+                {tab === "columns" ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Column name</TableHead>
+                        <TableHead>Description</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Unit</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {dataset.columns.map((c, i) => (
+                        <ColumnRow
+                          key={c.name}
+                          column={c}
+                          onChange={(next) =>
+                            onChange({
+                              ...dataset,
+                              columns: dataset.columns.map((x, j) =>
+                                j === i ? next : x,
+                              ),
+                            })
+                          }
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <PreviewTable dataset={dataset} />
+                )}
+              </div>
             </div>
           </section>
         </div>
-
-        <section className="bg-card min-w-0 rounded-xl border">
-          <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
-            <h3 className="text-sm font-medium">Metadata preview</h3>
-          </div>
-          <div className="space-y-3 p-4">
-            <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-              <TabsList>
-                <TabsTrigger value="columns">
-                  <Columns3 />
-                  Column description
-                </TabsTrigger>
-                <TabsTrigger value="preview">
-                  <Table2 />
-                  Data preview
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {/* A fixed ceiling, so a 40-row preview scrolls inside its panel
-                instead of pushing the delete button a screen away. */}
-            <div className="max-h-[28rem] overflow-auto">
-              {tab === "columns" ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Column name</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Unit</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {dataset.columns.map((c, i) => (
-                      <ColumnRow
-                        key={c.name}
-                        column={c}
-                        onChange={(next) =>
-                          onChange({
-                            ...dataset,
-                            columns: dataset.columns.map((x, j) =>
-                              j === i ? next : x,
-                            ),
-                          })
-                        }
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <PreviewTable dataset={dataset} />
-              )}
-            </div>
-          </div>
-        </section>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -1513,6 +1523,7 @@ const SORTS: Record<SortKey, string> = {
  */
 export function DatahubWorkspace({
   className,
+  navSlot,
   datasets: initial = [],
   samples = SAMPLE_FEEDS,
   status: hostStatus = "ready",
@@ -1520,6 +1531,12 @@ export function DatahubWorkspace({
   onUpload,
 }: {
   className?: string;
+  /**
+   * The shell's own control -- hiding its navigation. Drawn first in the band
+   * of every view, so it is in one place whatever the tool is showing. A block
+   * standing on its own passes nothing and the band's first slot collapses.
+   */
+  navSlot?: React.ReactNode;
   datasets?: Dataset[];
   /** CSVs to load as sample datasets. Pass null to show only `datasets`. */
   samples?: SampleFeed[] | null;
@@ -1699,6 +1716,7 @@ export function DatahubWorkspace({
       />
       {open ? (
         <DatasetDetail
+          navSlot={navSlot}
           dataset={open}
           onBack={() => setOpenId(null)}
           saveFailed={saveFailed}
@@ -1712,200 +1730,203 @@ export function DatahubWorkspace({
           }}
         />
       ) : (
-        <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
-          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold tracking-tight">Data</h2>
-              <p className="text-muted-foreground text-sm">
-                Here&apos;s a list of all your data
-              </p>
-            </div>
-            <Button onClick={pickFile} disabled={importing}>
-              <Upload data-icon="inline-start" />
-              {importing ? "Importing…" : "Upload data"}
-            </Button>
-          </header>
+        <>
+          {/* The tool's name and the one thing this view makes. "Here's a list
+              of all your data" does not travel into the band: it says what the
+              table below it already shows, and the band is on screen for the
+              whole session. */}
+          <ToolBand
+            nav={navSlot}
+            title="Data"
+            actions={
+              <Button onClick={pickFile} disabled={importing}>
+                <Upload data-icon="inline-start" />
+                {importing ? "Importing…" : "Upload data"}
+              </Button>
+            }
+          />
+          <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6">
+            {uploadError ? (
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertTitle>Couldn&apos;t import that file</AlertTitle>
+                <AlertDescription>{uploadError}</AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setUploadError(null)}
+                  >
+                    Dismiss
+                  </Button>
+                </AlertAction>
+              </Alert>
+            ) : null}
 
-          {uploadError ? (
-            <Alert variant="destructive">
-              <TriangleAlert />
-              <AlertTitle>Couldn&apos;t import that file</AlertTitle>
-              <AlertDescription>{uploadError}</AlertDescription>
-              <AlertAction>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setUploadError(null)}
+            <Tabs
+              value={section}
+              onValueChange={(v) => {
+                setSection(v as Section);
+                setQuery("");
+              }}
+            >
+              <TabsList>
+                {SECTIONS.map(({ id, label, icon: Icon }) => (
+                  <TabsTrigger key={id} value={id}>
+                    <Icon />
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <InputGroup className="min-w-48 flex-1">
+                <InputGroupAddon>
+                  <Search />
+                </InputGroupAddon>
+                <InputGroupInput
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search for data"
+                  aria-label="Search for data"
+                />
+              </InputGroup>
+              {section === "regulations" ? (
+                <Select
+                  value={regStatus}
+                  onValueChange={(v) =>
+                    setRegStatus((v ?? "active") as typeof regStatus)
+                  }
                 >
-                  Dismiss
-                </Button>
-              </AlertAction>
-            </Alert>
-          ) : null}
-
-          <Tabs
-            value={section}
-            onValueChange={(v) => {
-              setSection(v as Section);
-              setQuery("");
-            }}
-          >
-            <TabsList>
-              {SECTIONS.map(({ id, label, icon: Icon }) => (
-                <TabsTrigger key={id} value={id}>
-                  <Icon />
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="min-w-48 flex-1">
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search for data"
-                aria-label="Search for data"
-              />
-            </InputGroup>
-            {section === "regulations" ? (
+                  <SelectTrigger className="w-28" aria-label="Regulation status">
+                    <SelectValue>
+                      {(v: string) => v.charAt(0).toUpperCase() + v.slice(1)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                    <SelectItem value="all">All</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : null}
               <Select
-                value={regStatus}
-                onValueChange={(v) =>
-                  setRegStatus((v ?? "active") as typeof regStatus)
-                }
+                value={sort}
+                onValueChange={(v) => setSort((v ?? "recent") as SortKey)}
               >
-                <SelectTrigger className="w-28" aria-label="Regulation status">
-                  <SelectValue>
-                    {(v: string) => v.charAt(0).toUpperCase() + v.slice(1)}
-                  </SelectValue>
+                <SelectTrigger className="w-36" aria-label="Sort">
+                  <SelectValue>{(v: string) => SORTS[v as SortKey]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                  <SelectItem value="all">All</SelectItem>
+                  {(Object.keys(SORTS) as SortKey[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {SORTS[k]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            ) : null}
-            <Select
-              value={sort}
-              onValueChange={(v) => setSort((v ?? "recent") as SortKey)}
-            >
-              <SelectTrigger className="w-36" aria-label="Sort">
-                <SelectValue>{(v: string) => SORTS[v as SortKey]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(SORTS) as SortKey[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {SORTS[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ToggleGroup
-              variant="outline"
-              value={[view]}
-              // A group lets its last item be switched off; a list has to be one or the other.
-              onValueChange={(next) => next[0] && setView(next[0] as ListView)}
-              aria-label="View"
-            >
-              <ToggleGroupItem value="cards" aria-label="Cards">
-                <LayoutGrid />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label="List">
-                <ListIcon />
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-          {status === "loading" ? (
-            <div
-              role="status"
-              aria-label="Loading data"
-              className={
-                view === "list"
-                  ? "grid gap-2"
-                  : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-              }
-            >
-              {Array.from({ length: 6 }, (_, i) =>
-                view === "list" ? (
-                  <RowSkeleton key={i} />
-                ) : (
-                  <CardSkeleton key={i} />
-                ),
-              )}
+              <ToggleGroup
+                variant="outline"
+                value={[view]}
+                // A group lets its last item be switched off; a list has to be one or the other.
+                onValueChange={(next) => next[0] && setView(next[0] as ListView)}
+                aria-label="View"
+              >
+                <ToggleGroupItem value="cards" aria-label="Cards">
+                  <LayoutGrid />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label="List">
+                  <ListIcon />
+                </ToggleGroupItem>
+              </ToggleGroup>
             </div>
-          ) : status === "error" ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <TriangleAlert />
-                </EmptyMedia>
-                <EmptyTitle>Couldn&apos;t load your data</EmptyTitle>
-                <EmptyDescription>
-                  Something went wrong reaching the data hub. Nothing was
-                  changed.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={onRetry}>
-                  Try again
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : visible.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  {query ? <Search /> : <Link2 />}
-                </EmptyMedia>
-                <EmptyTitle>
-                  {query ? "No results" : `No ${section} yet`}
-                </EmptyTitle>
-                <EmptyDescription>
-                  {query
-                    ? `Nothing in ${SECTIONS.find((s) => s.id === section)?.label} matches “${query}”.`
-                    : "Upload a file to add it to your hub."}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                {query ? (
-                  <Button variant="outline" onClick={() => setQuery("")}>
-                    Clear search
-                  </Button>
-                ) : (
-                  <Button onClick={pickFile} disabled={importing}>
-                    <Upload data-icon="inline-start" />
-                    Upload data
-                  </Button>
-                )}
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <ul
-              className={
-                view === "list"
-                  ? "grid gap-2"
-                  : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-              }
-            >
-              {visible.map((d) => (
-                <li key={d.id} className="flex min-w-0">
-                  {view === "list" ? (
-                    <DatasetRow dataset={d} onOpen={() => setOpenId(d.id)} />
+
+            {status === "loading" ? (
+              <div
+                role="status"
+                aria-label="Loading data"
+                className={
+                  view === "list"
+                    ? "grid gap-2"
+                    : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                }
+              >
+                {Array.from({ length: 6 }, (_, i) =>
+                  view === "list" ? (
+                    <RowSkeleton key={i} />
                   ) : (
-                    <DatasetCard dataset={d} onOpen={() => setOpenId(d.id)} />
+                    <CardSkeleton key={i} />
+                  ),
+                )}
+              </div>
+            ) : status === "error" ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <TriangleAlert />
+                  </EmptyMedia>
+                  <EmptyTitle>Couldn&apos;t load your data</EmptyTitle>
+                  <EmptyDescription>
+                    Something went wrong reaching the data hub. Nothing was
+                    changed.
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="outline" onClick={onRetry}>
+                    Try again
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            ) : visible.length === 0 ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    {query ? <Search /> : <Link2 />}
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {query ? "No results" : `No ${section} yet`}
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    {query
+                      ? `Nothing in ${SECTIONS.find((s) => s.id === section)?.label} matches “${query}”.`
+                      : "Upload a file to add it to your hub."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  {query ? (
+                    <Button variant="outline" onClick={() => setQuery("")}>
+                      Clear search
+                    </Button>
+                  ) : (
+                    <Button onClick={pickFile} disabled={importing}>
+                      <Upload data-icon="inline-start" />
+                      Upload data
+                    </Button>
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                </EmptyContent>
+              </Empty>
+            ) : (
+              <ul
+                className={
+                  view === "list"
+                    ? "grid gap-2"
+                    : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                }
+              >
+                {visible.map((d) => (
+                  <li key={d.id} className="flex min-w-0">
+                    {view === "list" ? (
+                      <DatasetRow dataset={d} onOpen={() => setOpenId(d.id)} />
+                    ) : (
+                      <DatasetCard dataset={d} onOpen={() => setOpenId(d.id)} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

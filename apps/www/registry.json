@@ -40,7 +40,7 @@
           "card-foreground": "oklch(0.141 0.005 285.823)",
           "popover": "oklch(1 0 0)",
           "popover-foreground": "oklch(0.141 0.005 285.823)",
-          "destructive": "oklch(0.577 0.245 27.325)",
+          "destructive": "#dc2626",
           "destructive-foreground": "#fafafa",
           "border": "oklch(0.92 0.004 286.32)",
           "input": "#e4e4e7",
@@ -48,14 +48,18 @@
           "syntax-string": "#16a34a",
           "syntax-number": "#d97706",
           "syntax-property": "#6d28d9",
-          "warning": "#fbbf24",
-          "warning-foreground": "#451a03",
+          "warning": "#b45309",
+          "warning-foreground": "#fafafa",
           "data-accent": "#2dd4bf",
           "data-warning": "#fcd34d",
           "success": "#15803d",
           "success-foreground": "#fafafa",
+          "success-ink": "#15803d",
           "info": "#0369a1",
           "info-foreground": "#fafafa",
+          "info-ink": "#0369a1",
+          "primary-ink": "#0f766e",
+          "destructive-ink": "#dc2626",
           "surface-raised": "#ffffff",
           "surface-sunken": "#f4f4f5",
           "overlay": "#000000a6",
@@ -69,6 +73,7 @@
           "sidebar-foreground": "oklch(0.141 0.005 285.823)",
           "sidebar-primary": "#0f766e",
           "sidebar-primary-foreground": "#fafafa",
+          "sidebar-primary-ink": "#0f766e",
           "sidebar-accent": "oklch(0.967 0.001 286.375)",
           "sidebar-accent-foreground": "oklch(0.21 0.006 285.885)",
           "sidebar-border": "oklch(0.92 0.004 286.32)",
@@ -85,7 +90,15 @@
           "chart-categorical-5": "#8339b0",
           "chart-categorical-6": "#76a151",
           "chart-categorical-7": "#dd2824",
-          "chart-categorical-8": "#0f91b2"
+          "chart-categorical-8": "#0f91b2",
+          "tool-accent-1": "#8f4100",
+          "tool-accent-2": "#927400",
+          "tool-accent-3": "#006a35",
+          "tool-accent-4": "#00664f",
+          "tool-accent-5": "#006169",
+          "tool-accent-6": "#5e72c5",
+          "tool-accent-7": "#614ca0",
+          "tool-accent-8": "#b0588c"
         },
         "dark": {
           "background": "oklch(0.141 0.005 285.823)",
@@ -95,8 +108,8 @@
           "foreground-40": "#d4d4d866",
           "foreground-20": "#d4d4d833",
           "foreground-10": "#d4d4d81a",
-          "primary": "#2dd4bf",
-          "primary-foreground": "#09090b",
+          "primary": "#0f766e",
+          "primary-foreground": "#fafafa",
           "secondary": "oklch(0.274 0.006 286.033)",
           "secondary-foreground": "oklch(0.985 0 0)",
           "muted": "oklch(0.274 0.006 286.033)",
@@ -113,35 +126,40 @@
           "card-foreground": "oklch(0.985 0 0)",
           "popover": "oklch(0.21 0.006 285.885)",
           "popover-foreground": "oklch(0.985 0 0)",
-          "destructive": "oklch(0.704 0.191 22.216)",
-          "destructive-foreground": "#09090b",
+          "destructive": "#dc2626",
+          "destructive-foreground": "#fafafa",
           "border": "oklch(1 0 0 / 10%)",
           "input": "oklch(1 0 0 / 15%)",
           "ring": "oklch(0.552 0.016 285.938)",
           "syntax-string": "#4ade80",
           "syntax-number": "#fbbf24",
           "syntax-property": "#a78bfa",
-          "warning": "#fbbf24",
-          "warning-foreground": "#451a03",
+          "warning": "#b45309",
+          "warning-foreground": "#fafafa",
           "data-accent": "#2dd4bf",
           "data-warning": "#fcd34d",
-          "success": "#4ade80",
-          "success-foreground": "#09090b",
-          "info": "#38bdf8",
-          "info-foreground": "#09090b",
+          "success": "#15803d",
+          "success-foreground": "#fafafa",
+          "success-ink": "#4ade80",
+          "info": "#0369a1",
+          "info-foreground": "#fafafa",
+          "info-ink": "#38bdf8",
+          "primary-ink": "#2dd4bf",
+          "destructive-ink": "#f87171",
           "surface-raised": "#3f3f46",
           "surface-sunken": "#18181b",
           "overlay": "#000000a6",
-          "origin": "#2dd4bf",
-          "origin-foreground": "#09090b",
-          "destination": "#fbbf24",
-          "destination-foreground": "#09090b",
+          "origin": "#0f766e",
+          "origin-foreground": "#fafafa",
+          "destination": "#b45309",
+          "destination-foreground": "#fafafa",
           "selected": "#2dd4bf",
           "dimmed": "#52525b",
           "sidebar": "oklch(0.21 0.006 285.885)",
           "sidebar-foreground": "oklch(0.985 0 0)",
-          "sidebar-primary": "#2dd4bf",
-          "sidebar-primary-foreground": "#09090b",
+          "sidebar-primary": "#0f766e",
+          "sidebar-primary-foreground": "#fafafa",
+          "sidebar-primary-ink": "#2dd4bf",
           "sidebar-accent": "oklch(0.274 0.006 286.033)",
           "sidebar-accent-foreground": "oklch(0.985 0 0)",
           "sidebar-border": "oklch(1 0 0 / 10%)",
@@ -158,7 +176,15 @@
           "chart-categorical-5": "#8339b0",
           "chart-categorical-6": "#76a151",
           "chart-categorical-7": "#dd2824",
-          "chart-categorical-8": "#0f91b2"
+          "chart-categorical-8": "#0f91b2",
+          "tool-accent-1": "#ffa673",
+          "tool-accent-2": "#c09d2e",
+          "tool-accent-3": "#83e2a1",
+          "tool-accent-4": "#1fb48f",
+          "tool-accent-5": "#00aebb",
+          "tool-accent-6": "#a8bcff",
+          "tool-accent-7": "#a391eb",
+          "tool-accent-8": "#ffbadf"
         }
       },
       "files": []
@@ -171,7 +197,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/basemap-previews.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/basemap-previews.ts"
         }
       ],
       "registryDependencies": [
@@ -186,7 +213,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/basemaps.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/basemaps.ts"
         }
       ],
       "dependencies": [
@@ -204,7 +232,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/category-style.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/category-style.ts"
         }
       ]
     },
@@ -216,11 +245,28 @@
       "files": [
         {
           "path": "registry/vianova/lib/color-ramp.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/color-ramp.ts"
         }
       ],
       "registryDependencies": [
         "@vianova/category-style"
+      ]
+    },
+    {
+      "name": "compare",
+      "type": "registry:lib",
+      "title": "Compare",
+      "description": "Compare helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/compare.ts",
+          "type": "registry:lib",
+          "target": "@lib/compare.ts"
+        }
+      ],
+      "dependencies": [
+        "date-fns"
       ]
     },
     {
@@ -231,7 +277,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/css-color.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/css-color.ts"
         }
       ]
     },
@@ -243,8 +290,25 @@
       "files": [
         {
           "path": "registry/vianova/lib/csv.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/csv.ts"
         }
+      ]
+    },
+    {
+      "name": "districts",
+      "type": "registry:lib",
+      "title": "Districts",
+      "description": "Districts helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/districts.ts",
+          "type": "registry:lib",
+          "target": "@lib/districts.ts"
+        }
+      ],
+      "registryDependencies": [
+        "@vianova/trip-report"
       ]
     },
     {
@@ -255,7 +319,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/filter-ast.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/filter-ast.ts"
         }
       ]
     },
@@ -267,11 +332,28 @@
       "files": [
         {
           "path": "registry/vianova/lib/filter-eval.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/filter-eval.ts"
         }
       ],
       "registryDependencies": [
         "@vianova/filter-ast"
+      ]
+    },
+    {
+      "name": "fleet-report",
+      "type": "registry:lib",
+      "title": "Fleet Report",
+      "description": "Fleet Report helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/fleet-report.ts",
+          "type": "registry:lib",
+          "target": "@lib/fleet-report.ts"
+        }
+      ],
+      "registryDependencies": [
+        "@vianova/trip-report"
       ]
     },
     {
@@ -282,7 +364,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/infringement-report.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/infringement-report.ts"
         }
       ],
       "registryDependencies": [
@@ -297,7 +380,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/report-grid.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/report-grid.ts"
         }
       ]
     },
@@ -309,7 +393,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/sample-citizen.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/sample-citizen.ts"
         }
       ]
     },
@@ -321,7 +406,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/sample-datasets.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/sample-datasets.ts"
         }
       ],
       "registryDependencies": [
@@ -337,7 +423,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/sample-feeds.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/sample-feeds.ts"
         }
       ],
       "registryDependencies": [
@@ -352,7 +439,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/sample-regulations.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/sample-regulations.ts"
         }
       ],
       "registryDependencies": [
@@ -370,7 +458,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/shapefile.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/shapefile.ts"
         }
       ],
       "registryDependencies": [
@@ -385,7 +474,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/size-expression.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/size-expression.ts"
         }
       ],
       "dependencies": [
@@ -400,7 +490,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/trip-report.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/trip-report.ts"
         }
       ]
     },
@@ -412,7 +503,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/utils.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/utils.ts"
         }
       ],
       "dependencies": [
@@ -428,7 +520,8 @@
       "files": [
         {
           "path": "registry/vianova/lib/zone-geometry.ts",
-          "type": "registry:lib"
+          "type": "registry:lib",
+          "target": "@lib/zone-geometry.ts"
         }
       ]
     },
@@ -440,7 +533,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-category-point-layer.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-category-point-layer.ts"
         }
       ],
       "dependencies": [
@@ -455,7 +549,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-category-shape-layer.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-category-shape-layer.ts"
         }
       ],
       "dependencies": [
@@ -470,7 +565,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-color-scheme.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-color-scheme.ts"
         }
       ],
       "dependencies": []
@@ -483,7 +579,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-mobile.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-mobile.ts"
         }
       ],
       "dependencies": []
@@ -496,7 +593,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-ramp-layer.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-ramp-layer.ts"
         }
       ],
       "dependencies": [
@@ -511,7 +609,8 @@
       "files": [
         {
           "path": "registry/vianova/hooks/use-scroll-activity.ts",
-          "type": "registry:hook"
+          "type": "registry:hook",
+          "target": "@hooks/use-scroll-activity.ts"
         }
       ],
       "dependencies": []
@@ -566,7 +665,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/alerts-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/alerts-workspace.tsx"
         }
       ],
       "meta": {
@@ -612,7 +712,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/citizen-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/citizen-workspace.tsx"
         }
       ],
       "meta": {
@@ -664,7 +765,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/control-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/control-workspace.tsx"
         }
       ],
       "meta": {
@@ -693,11 +795,13 @@
         "@vianova/confirm-dialog",
         "@vianova/csv",
         "@vianova/dialog",
+        "@vianova/districts",
         "@vianova/drawer",
         "@vianova/dropdown-menu",
         "@vianova/empty",
         "@vianova/export-menu",
         "@vianova/field",
+        "@vianova/fleet-report",
         "@vianova/infringement-report",
         "@vianova/inline-edit",
         "@vianova/input",
@@ -708,6 +812,8 @@
         "@vianova/relative-time",
         "@vianova/report-grid",
         "@vianova/sample-datasets",
+        "@vianova/sankey-flow",
+        "@vianova/segmented-control",
         "@vianova/selection-bar",
         "@vianova/skeleton",
         "@vianova/table",
@@ -724,7 +830,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/dashboard-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/dashboard-workspace.tsx"
         }
       ],
       "meta": {
@@ -775,7 +882,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/datahub-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/datahub-workspace.tsx"
         }
       ],
       "meta": {
@@ -823,7 +931,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/feeds-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/feeds-workspace.tsx"
         }
       ],
       "meta": {
@@ -887,7 +996,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/map-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/map-workspace.tsx"
         }
       ],
       "meta": {
@@ -930,7 +1040,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/operator-response-times-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/operator-response-times-workspace.tsx"
         }
       ],
       "meta": {
@@ -985,6 +1096,7 @@
         "@vianova/table",
         "@vianova/table-card",
         "@vianova/table-settings",
+        "@vianova/tool-band",
         "@vianova/use-category-shape-layer",
         "@vianova/utils",
         "@vianova/zone-picker"
@@ -992,7 +1104,8 @@
       "files": [
         {
           "path": "registry/vianova/blocks/regulations-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/regulations-workspace.tsx"
         }
       ],
       "meta": {
@@ -1024,13 +1137,15 @@
         "@vianova/table-card",
         "@vianova/table-settings",
         "@vianova/toggle",
+        "@vianova/tool-band",
         "@vianova/tooltip",
         "@vianova/utils"
       ],
       "files": [
         {
           "path": "registry/vianova/blocks/reports-workspace.tsx",
-          "type": "registry:block"
+          "type": "registry:block",
+          "target": "@components/blocks/reports-workspace.tsx"
         }
       ],
       "meta": {
@@ -1055,7 +1170,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/accordion.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/accordion.tsx"
         }
       ],
       "meta": {
@@ -1079,7 +1195,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/alert.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/alert.tsx"
         }
       ],
       "meta": {
@@ -1104,7 +1221,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/alert-dialog.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/alert-dialog.tsx"
         }
       ],
       "meta": {
@@ -1125,7 +1243,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/aspect-ratio.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/aspect-ratio.tsx"
         }
       ],
       "meta": {
@@ -1151,7 +1270,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/attachment.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/attachment.tsx"
         }
       ],
       "meta": {
@@ -1175,7 +1295,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/avatar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/avatar.tsx"
         }
       ],
       "meta": {
@@ -1200,7 +1321,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/badge.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/badge.tsx"
         }
       ],
       "meta": {
@@ -1225,7 +1347,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/breadcrumb.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/breadcrumb.tsx"
         }
       ],
       "meta": {
@@ -1250,7 +1373,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/bubble.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/bubble.tsx"
         }
       ],
       "meta": {
@@ -1275,7 +1399,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/button.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/button.tsx"
         }
       ],
       "meta": {
@@ -1301,7 +1426,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/button-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/button-group.tsx"
         }
       ],
       "meta": {
@@ -1327,7 +1453,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/calendar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/calendar.tsx"
         }
       ],
       "meta": {
@@ -1348,7 +1475,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/card.tsx"
         }
       ],
       "meta": {
@@ -1374,7 +1502,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/carousel.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/carousel.tsx"
         }
       ],
       "meta": {
@@ -1398,7 +1527,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/chart.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/chart.tsx"
         }
       ],
       "meta": {
@@ -1423,7 +1553,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/checkbox.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/checkbox.tsx"
         }
       ],
       "meta": {
@@ -1449,7 +1580,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/choice-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/choice-card.tsx"
         }
       ],
       "meta": {
@@ -1473,7 +1605,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/collapsible.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/collapsible.tsx"
         }
       ],
       "meta": {
@@ -1500,7 +1633,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/combobox.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/combobox.tsx"
         }
       ],
       "meta": {
@@ -1527,7 +1661,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/command.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/command.tsx"
         }
       ],
       "meta": {
@@ -1552,7 +1687,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/context-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/context-menu.tsx"
         }
       ],
       "meta": {
@@ -1578,7 +1714,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/dialog.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/dialog.tsx"
         }
       ],
       "meta": {
@@ -1602,7 +1739,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/direction.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/direction.tsx"
         }
       ],
       "meta": {
@@ -1626,7 +1764,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/drawer.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/drawer.tsx"
         }
       ],
       "meta": {
@@ -1651,7 +1790,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/dropdown-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/dropdown-menu.tsx"
         }
       ],
       "meta": {
@@ -1675,7 +1815,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/empty.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/empty.tsx"
         }
       ],
       "meta": {
@@ -1701,7 +1842,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/field.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/field.tsx"
         }
       ],
       "meta": {
@@ -1725,7 +1867,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/hover-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/hover-card.tsx"
         }
       ],
       "meta": {
@@ -1749,7 +1892,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/input.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/input.tsx"
         }
       ],
       "meta": {
@@ -1776,7 +1920,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/input-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/input-group.tsx"
         }
       ],
       "meta": {
@@ -1801,7 +1946,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/input-otp.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/input-otp.tsx"
         }
       ],
       "meta": {
@@ -1827,7 +1973,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/item.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/item.tsx"
         }
       ],
       "meta": {
@@ -1848,7 +1995,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/kbd.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/kbd.tsx"
         }
       ],
       "meta": {
@@ -1869,7 +2017,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/label.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/label.tsx"
         }
       ],
       "meta": {
@@ -1894,7 +2043,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/marker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/marker.tsx"
         }
       ],
       "meta": {
@@ -1920,7 +2070,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/menubar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/menubar.tsx"
         }
       ],
       "meta": {
@@ -1941,7 +2092,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/message.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/message.tsx"
         }
       ],
       "meta": {
@@ -1967,7 +2119,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/message-scroller.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/message-scroller.tsx"
         }
       ],
       "meta": {
@@ -1991,7 +2144,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/native-select.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/native-select.tsx"
         }
       ],
       "meta": {
@@ -2017,7 +2171,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/navigation-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/navigation-menu.tsx"
         }
       ],
       "meta": {
@@ -2042,7 +2197,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/pagination.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/pagination.tsx"
         }
       ],
       "meta": {
@@ -2066,7 +2222,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/popover.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/popover.tsx"
         }
       ],
       "meta": {
@@ -2090,7 +2247,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/progress.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/progress.tsx"
         }
       ],
       "meta": {
@@ -2116,7 +2274,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/questionnaire.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/questionnaire.tsx"
         }
       ],
       "meta": {
@@ -2140,7 +2299,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/radio-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/radio-group.tsx"
         }
       ],
       "meta": {
@@ -2164,7 +2324,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/resizable.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/resizable.tsx"
         }
       ],
       "meta": {
@@ -2188,7 +2349,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/scroll-area.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/scroll-area.tsx"
         }
       ],
       "meta": {
@@ -2213,7 +2375,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/select.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/select.tsx"
         }
       ],
       "meta": {
@@ -2237,7 +2400,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/separator.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/separator.tsx"
         }
       ],
       "meta": {
@@ -2263,7 +2427,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/sheet.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/sheet.tsx"
         }
       ],
       "meta": {
@@ -2296,7 +2461,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/sidebar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/sidebar.tsx"
         }
       ],
       "meta": {
@@ -2317,7 +2483,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/skeleton.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/skeleton.tsx"
         }
       ],
       "meta": {
@@ -2341,7 +2508,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/slider.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/slider.tsx"
         }
       ],
       "meta": {
@@ -2367,7 +2535,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/sonner.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/sonner.tsx"
         }
       ],
       "meta": {
@@ -2391,7 +2560,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/spinner.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/spinner.tsx"
         }
       ],
       "meta": {
@@ -2415,7 +2585,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/switch.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/switch.tsx"
         }
       ],
       "meta": {
@@ -2436,7 +2607,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/table.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/table.tsx"
         }
       ],
       "meta": {
@@ -2461,7 +2633,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/tabs.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/tabs.tsx"
         }
       ],
       "meta": {
@@ -2482,7 +2655,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/textarea.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/textarea.tsx"
         }
       ],
       "meta": {
@@ -2508,7 +2682,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/toast.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/toast.tsx"
         }
       ],
       "meta": {
@@ -2533,7 +2708,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/toggle.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/toggle.tsx"
         }
       ],
       "meta": {
@@ -2559,7 +2735,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/toggle-group.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/toggle-group.tsx"
         }
       ],
       "meta": {
@@ -2583,7 +2760,8 @@
       "files": [
         {
           "path": "registry/vianova/ui/tooltip.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@ui/tooltip.tsx"
         }
       ],
       "meta": {
@@ -2605,7 +2783,8 @@
       "files": [
         {
           "path": "registry/vianova/product/activity-heatmap.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/activity-heatmap.tsx"
         }
       ],
       "meta": {
@@ -2629,7 +2808,8 @@
       "files": [
         {
           "path": "registry/vianova/product/basemap-switcher.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/basemap-switcher.tsx"
         }
       ],
       "meta": {
@@ -2650,7 +2830,8 @@
       "files": [
         {
           "path": "registry/vianova/product/category-badge.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/category-badge.tsx"
         }
       ],
       "meta": {
@@ -2678,7 +2859,8 @@
       "files": [
         {
           "path": "registry/vianova/product/category-style-picker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/category-style-picker.tsx"
         }
       ],
       "meta": {
@@ -2703,7 +2885,8 @@
       "files": [
         {
           "path": "registry/vianova/product/cell-renderers.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/cell-renderers.tsx"
         }
       ],
       "meta": {
@@ -2728,7 +2911,8 @@
       "files": [
         {
           "path": "registry/vianova/product/chart-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/chart-card.tsx"
         }
       ],
       "meta": {
@@ -2749,7 +2933,8 @@
       "files": [
         {
           "path": "registry/vianova/product/chart-tooltip.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/chart-tooltip.tsx"
         }
       ],
       "meta": {
@@ -2776,7 +2961,8 @@
       "files": [
         {
           "path": "registry/vianova/product/color-stop-list.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/color-stop-list.tsx"
         }
       ],
       "meta": {
@@ -2797,7 +2983,8 @@
       "files": [
         {
           "path": "registry/vianova/product/color-stop-slider.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/color-stop-slider.tsx"
         }
       ],
       "meta": {
@@ -2834,7 +3021,8 @@
       "files": [
         {
           "path": "registry/vianova/product/colorize-panel.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/colorize-panel.tsx"
         }
       ],
       "meta": {
@@ -2863,7 +3051,8 @@
       "files": [
         {
           "path": "registry/vianova/product/column-manager.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/column-manager.tsx"
         }
       ],
       "meta": {
@@ -2889,7 +3078,8 @@
       "files": [
         {
           "path": "registry/vianova/product/data-grid.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/data-grid.tsx"
         }
       ],
       "meta": {
@@ -2920,7 +3110,8 @@
       "files": [
         {
           "path": "registry/vianova/product/data-layer-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/data-layer-card.tsx"
         }
       ],
       "meta": {
@@ -2955,7 +3146,47 @@
       "files": [
         {
           "path": "registry/vianova/product/data-library-dialog.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/data-library-dialog.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "date-compare-panel",
+      "type": "registry:ui",
+      "title": "Date Compare Panel",
+      "description": "Date Compare Panel — a Vianova product component.",
+      "categories": [
+        "Product"
+      ],
+      "dependencies": [
+        "lucide-react",
+        "react-day-picker"
+      ],
+      "registryDependencies": [
+        "@vianova/alert",
+        "@vianova/button",
+        "@vianova/calendar",
+        "@vianova/collapsible",
+        "@vianova/compare",
+        "@vianova/dropdown-menu",
+        "@vianova/field",
+        "@vianova/input-group",
+        "@vianova/label",
+        "@vianova/popover",
+        "@vianova/select",
+        "@vianova/separator",
+        "@vianova/toggle-group",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/product/date-compare-panel.tsx",
+          "type": "registry:ui",
+          "target": "@components/product/date-compare-panel.tsx"
         }
       ],
       "meta": {
@@ -2979,7 +3210,8 @@
       "files": [
         {
           "path": "registry/vianova/product/draw-zone-icon.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/draw-zone-icon.tsx"
         }
       ],
       "meta": {
@@ -3005,7 +3237,8 @@
       "files": [
         {
           "path": "registry/vianova/product/export-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/export-menu.tsx"
         }
       ],
       "meta": {
@@ -3035,7 +3268,8 @@
       "files": [
         {
           "path": "registry/vianova/product/filter-builder.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/filter-builder.tsx"
         }
       ],
       "meta": {
@@ -3062,7 +3296,8 @@
       "files": [
         {
           "path": "registry/vianova/product/filter-chip-bar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/filter-chip-bar.tsx"
         }
       ],
       "meta": {
@@ -3092,7 +3327,8 @@
       "files": [
         {
           "path": "registry/vianova/product/filter-facets.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/filter-facets.tsx"
         }
       ],
       "meta": {
@@ -3114,7 +3350,8 @@
       "files": [
         {
           "path": "registry/vianova/product/floating-panel.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/floating-panel.tsx"
         }
       ],
       "meta": {
@@ -3136,7 +3373,8 @@
       "files": [
         {
           "path": "registry/vianova/product/legend-categorical.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/legend-categorical.tsx"
         }
       ],
       "meta": {
@@ -3157,7 +3395,8 @@
       "files": [
         {
           "path": "registry/vianova/product/legend-ramp.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/legend-ramp.tsx"
         }
       ],
       "meta": {
@@ -3183,7 +3422,8 @@
       "files": [
         {
           "path": "registry/vianova/product/map-canvas.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/map-canvas.tsx"
         }
       ],
       "meta": {
@@ -3209,7 +3449,8 @@
       "files": [
         {
           "path": "registry/vianova/product/map-controls.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/map-controls.tsx"
         }
       ],
       "meta": {
@@ -3242,7 +3483,8 @@
       "files": [
         {
           "path": "registry/vianova/product/map-draw-control.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/map-draw-control.tsx"
         }
       ],
       "meta": {
@@ -3263,7 +3505,8 @@
       "files": [
         {
           "path": "registry/vianova/product/map-thumbnail.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/map-thumbnail.tsx"
         }
       ],
       "meta": {
@@ -3293,7 +3536,8 @@
       "files": [
         {
           "path": "registry/vianova/product/markdown-editor.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/markdown-editor.tsx"
         }
       ],
       "meta": {
@@ -3319,7 +3563,8 @@
       "files": [
         {
           "path": "registry/vianova/product/panel-stepper.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/panel-stepper.tsx"
         }
       ],
       "meta": {
@@ -3346,7 +3591,8 @@
       "files": [
         {
           "path": "registry/vianova/product/preset-picker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/preset-picker.tsx"
         }
       ],
       "meta": {
@@ -3369,7 +3615,8 @@
       "files": [
         {
           "path": "registry/vianova/product/ranked-bars.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/ranked-bars.tsx"
         }
       ],
       "meta": {
@@ -3393,7 +3640,8 @@
       "files": [
         {
           "path": "registry/vianova/product/regulation-type-icons.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/regulation-type-icons.tsx"
         }
       ],
       "meta": {
@@ -3419,7 +3667,8 @@
       "files": [
         {
           "path": "registry/vianova/product/rule-rail.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/rule-rail.tsx"
         }
       ],
       "meta": {
@@ -3445,7 +3694,8 @@
       "files": [
         {
           "path": "registry/vianova/product/rule-type-icon.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/rule-type-icon.tsx"
         }
       ],
       "meta": {
@@ -3470,7 +3720,9 @@
         "@vianova/category-style",
         "@vianova/color-ramp",
         "@vianova/colorize-panel",
+        "@vianova/compare",
         "@vianova/data-layer-card",
+        "@vianova/date-compare-panel",
         "@vianova/filter-ast",
         "@vianova/filter-builder",
         "@vianova/filter-eval",
@@ -3481,6 +3733,7 @@
         "@vianova/popover",
         "@vianova/preset-picker",
         "@vianova/sample-datasets",
+        "@vianova/separator",
         "@vianova/size-expression",
         "@vianova/size-panel",
         "@vianova/skeleton",
@@ -3493,7 +3746,8 @@
       "files": [
         {
           "path": "registry/vianova/product/sample-map-layer.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/sample-map-layer.tsx"
         }
       ],
       "meta": {
@@ -3520,7 +3774,8 @@
       "files": [
         {
           "path": "registry/vianova/product/sankey-flow.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/sankey-flow.tsx"
         }
       ],
       "meta": {
@@ -3546,7 +3801,8 @@
       "files": [
         {
           "path": "registry/vianova/product/saved-view-menu.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/saved-view-menu.tsx"
         }
       ],
       "meta": {
@@ -3567,7 +3823,8 @@
       "files": [
         {
           "path": "registry/vianova/product/segmented-control.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/segmented-control.tsx"
         }
       ],
       "meta": {
@@ -3599,7 +3856,8 @@
       "files": [
         {
           "path": "registry/vianova/product/size-panel.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/size-panel.tsx"
         }
       ],
       "meta": {
@@ -3620,7 +3878,8 @@
       "files": [
         {
           "path": "registry/vianova/product/visualization-icons.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/visualization-icons.tsx"
         }
       ],
       "meta": {
@@ -3643,7 +3902,8 @@
       "files": [
         {
           "path": "registry/vianova/product/visualization-picker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/visualization-picker.tsx"
         }
       ],
       "meta": {
@@ -3675,7 +3935,8 @@
       "files": [
         {
           "path": "registry/vianova/product/zone-draw-map.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/zone-draw-map.tsx"
         }
       ],
       "meta": {
@@ -3716,7 +3977,8 @@
       "files": [
         {
           "path": "registry/vianova/product/zone-picker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/product/zone-picker.tsx"
         }
       ],
       "meta": {
@@ -3740,7 +4002,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/announcement-bar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/announcement-bar.tsx"
         }
       ],
       "meta": {
@@ -3763,7 +4026,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/app-shell.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/app-shell.tsx"
         }
       ],
       "meta": {
@@ -3784,7 +4048,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/bottom-tray.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/bottom-tray.tsx"
         }
       ],
       "meta": {
@@ -3806,7 +4071,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/command-palette.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/command-palette.tsx"
         }
       ],
       "meta": {
@@ -3829,7 +4095,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/confirm-dialog.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/confirm-dialog.tsx"
         }
       ],
       "meta": {
@@ -3854,7 +4121,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/copy-button.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/copy-button.tsx"
         }
       ],
       "meta": {
@@ -3883,7 +4151,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/date-range-picker.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/date-range-picker.tsx"
         }
       ],
       "meta": {
@@ -3907,7 +4176,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/file-dropzone.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/file-dropzone.tsx"
         }
       ],
       "meta": {
@@ -3931,7 +4201,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/inline-edit.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/inline-edit.tsx"
         }
       ],
       "meta": {
@@ -3957,7 +4228,34 @@
       "files": [
         {
           "path": "registry/vianova/patterns/maintenance-screen.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/maintenance-screen.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "nav-rail",
+      "type": "registry:ui",
+      "title": "Nav Rail",
+      "description": "Nav Rail — primitives composed into one pattern.",
+      "categories": [
+        "Patterns"
+      ],
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "@vianova/tooltip",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/patterns/nav-rail.tsx",
+          "type": "registry:ui",
+          "target": "@components/patterns/nav-rail.tsx"
         }
       ],
       "meta": {
@@ -3978,7 +4276,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/page-header.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/page-header.tsx"
         }
       ],
       "meta": {
@@ -4005,7 +4304,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/pagination-bar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/pagination-bar.tsx"
         }
       ],
       "meta": {
@@ -4027,7 +4327,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/person-cell.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/person-cell.tsx"
         }
       ],
       "meta": {
@@ -4048,7 +4349,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/phone-frame.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/phone-frame.tsx"
         }
       ],
       "meta": {
@@ -4069,7 +4371,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/relative-time.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/relative-time.tsx"
         }
       ],
       "meta": {
@@ -4092,7 +4395,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/save-bar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/save-bar.tsx"
         }
       ],
       "meta": {
@@ -4118,7 +4422,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/schedule-editor.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/schedule-editor.tsx"
         }
       ],
       "meta": {
@@ -4140,7 +4445,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/section-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/section-card.tsx"
         }
       ],
       "meta": {
@@ -4162,7 +4468,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/selection-bar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/selection-bar.tsx"
         }
       ],
       "meta": {
@@ -4191,7 +4498,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/slider-field.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/slider-field.tsx"
         }
       ],
       "meta": {
@@ -4215,7 +4523,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/stat-tile.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/stat-tile.tsx"
         }
       ],
       "meta": {
@@ -4237,7 +4546,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/status-badge.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/status-badge.tsx"
         }
       ],
       "meta": {
@@ -4263,7 +4573,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/status-toast.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/status-toast.tsx"
         }
       ],
       "meta": {
@@ -4288,7 +4599,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/table-card.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/table-card.tsx"
         }
       ],
       "meta": {
@@ -4314,7 +4626,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/table-settings.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/table-settings.tsx"
         }
       ],
       "meta": {
@@ -4338,7 +4651,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/tag-input.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/tag-input.tsx"
         }
       ],
       "meta": {
@@ -4360,7 +4674,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/timeline.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/timeline.tsx"
         }
       ],
       "meta": {
@@ -4386,7 +4701,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/tool-band.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/tool-band.tsx"
         }
       ],
       "meta": {
@@ -4408,7 +4724,8 @@
       "files": [
         {
           "path": "registry/vianova/patterns/toolbar.tsx",
-          "type": "registry:ui"
+          "type": "registry:ui",
+          "target": "@components/patterns/toolbar.tsx"
         }
       ],
       "meta": {
