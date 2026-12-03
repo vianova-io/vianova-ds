@@ -1077,9 +1077,6 @@ function ZoneList({
             indeterminate={someSelected}
             disabled={selectable.length === 0}
             onCheckedChange={toggleAll}
-            // The stock indicator only has a tick. A partial selection needs a
-            // dash, or it reads as "all" when it is not.
-            className="data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground data-indeterminate:before:h-0.5 data-indeterminate:before:w-2 data-indeterminate:before:rounded-full data-indeterminate:before:bg-current data-indeterminate:[&_svg]:hidden"
           />
           Select all {count.format(selectable.length)}
         </label>
