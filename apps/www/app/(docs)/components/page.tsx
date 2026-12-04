@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { ComponentIndex } from "@/components/component-index";
 import { Index, categories } from "@/__registry__";
-import { categoryOrder } from "@/lib/search";
+import { categoryOrder, variantName } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Components" };
 
@@ -21,6 +21,9 @@ export default function ComponentsIndexPage() {
     // Names only: the titles are derived from them and the notes are page
     // prose, so neither earns its passage across to the client.
     relatedNames: c.related.map((r) => r.name),
+    // What each example is a variant OF, so the grid can be searched for a
+    // variant that has no component page of its own.
+    variantNames: c.examples.map((e) => variantName(c.name, e.name)),
   }));
 
   return (

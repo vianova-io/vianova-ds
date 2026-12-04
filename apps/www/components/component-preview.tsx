@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { CodeBlock } from "@/components/code-block";
 import { PreviewFrame } from "@/components/preview-frame";
+import { variantName } from "@/lib/search";
 import { readRegistryFile, rewriteAliases } from "@/lib/source";
 import { Index } from "@/__registry__";
 
@@ -45,8 +46,7 @@ export function ComponentPreview({
 }
 
 function titleFromName(component: string, example: string) {
-  const suffix = example.startsWith(`${component}-`)
-    ? example.slice(component.length + 1)
-    : example;
-  return suffix.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+  // Shared with the index's search, so the word a reader finds a component by
+  // is the same word that titles the example when they get there.
+  return variantName(component, example).replace(/^./, (c) => c.toUpperCase());
 }
