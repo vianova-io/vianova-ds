@@ -83,6 +83,42 @@ const BLOCK_TITLES: Record<string, string> = {
   "operator-response-times-workspace": "Operator response times workspace",
 };
 
+/**
+ * Families of components that answer the same question, listed once.
+ *
+ * The date components are the case this exists for: `calendar` is in ui/ and
+ * groups under Forms, `date-range-picker` is a pattern, `date-compare-panel` is
+ * product. The directory decides the group for the last two, and that split is
+ * load-bearing -- `shadcn add` overwrites ui/, which is why they are not in it
+ * -- so the three can never share a heading in the rail. Without a link between
+ * them, finding one tells you nothing about the other two.
+ *
+ * A CLUSTER, not a map of `name -> related`. A directed map plus derived
+ * reciprocity gives a star: declare calendar's two siblings and
+ * date-range-picker's page learns about `calendar` and never about
+ * `date-compare-panel`. Listing the set and handing each member "the set minus
+ * me" gives every page the whole family, and there is no direction to keep in
+ * step.
+ *
+ * A member may carry a note, for when belonging to the family needs a word of
+ * explanation. It is a property of the MEMBER, not of the edge, so it reads the
+ * same from whichever sibling you arrive -- and is omitted on the member's own
+ * page, where its source is right there.
+ */
+const RELATED_CLUSTERS: ReadonlyArray<
+  ReadonlyArray<string | readonly [name: string, note: string]>
+> = [
+  [
+    "calendar",
+    "date-range-picker",
+    "date-compare-panel",
+    // Deliberately not built on Calendar. Its own doc comment has the reason:
+    // a range calendar reads a missing end as an unfinished selection rather
+    // than a valid answer, which is wrong for "runs until someone stops it".
+    ["schedule-editor", "native date inputs, by design"],
+  ],
+];
+
 const titleCase = (name: string) =>
   name
     .split("-")
@@ -158,6 +194,43 @@ const allNames = [...uiNames, ...productNames, ...patternNames];
 const dirOf = (name: string): RegistryDir =>
   productNames.includes(name) ? "product" : patternNames.includes(name) ? "patterns" : "ui";
 
+type RelatedLink = { name: string; title: string; note?: string };
+
+/**
+ * Expands each cluster into per-component lists.
+ *
+ * `title` is resolved here rather than on the page, so rendering a link needs
+ * no lookup back into the index.
+ *
+ * The throw matters as much as the expansion: only ui/, product/ and patterns/
+ * get a `/components/<name>` page, because `generateStaticParams` enumerates
+ * this index. Naming a lib or a hook -- `compare` is the tempting one -- would
+ * emit a link to a route that was never exported, and `output: "export"` has
+ * nothing that catches a 404 at build time. A typo would do the same silently.
+ */
+const relatedByName = new Map<string, RelatedLink[]>();
+for (const cluster of RELATED_CLUSTERS) {
+  const members = cluster.map((m) =>
+    typeof m === "string" ? { name: m } : { name: m[0], note: m[1] },
+  );
+  for (const { name } of members) {
+    if (!allNames.includes(name)) {
+      throw new Error(
+        `RELATED_CLUSTERS lists "${name}", which is not a component in ui/, product/ or patterns/.`,
+      );
+    }
+  }
+  for (const self of members) {
+    const list = relatedByName.get(self.name) ?? [];
+    for (const other of members) {
+      if (other.name === self.name) continue;
+      if (list.some((l) => l.name === other.name)) continue;
+      list.push({ name: other.name, title: titleCase(other.name), note: other.note });
+    }
+    relatedByName.set(self.name, list);
+  }
+}
+
 /** Every lib/*.ts is installable on its own; components declare what they use. */
 const libNames = readdirSync(LIB)
   .filter((f) => f.endsWith(".ts"))
@@ -232,6 +305,12 @@ const components = allNames.map((name) => {
     dependencies: externalDeps(source),
     registryDependencies: registryDeps(source),
     examples: byComponent.get(name) ?? [],
+    // Docs-only, so it stays out of registry.json: `shadcn build` re-serialises
+    // the PARSED item and the schema is not strict, so an unknown key is
+    // silently dropped from public/r/<name>.json. The only way to publish it
+    // would be inside `meta`, where it would read as install metadata that no
+    // consumer can act on -- these are docs routes, not dependencies.
+    related: relatedByName.get(name) ?? [],
   };
 });
 
@@ -361,6 +440,13 @@ export type RegistryExample = {
   file: string;
 };
 
+/** A sibling in the same family. \`title\` is resolved at generate time. */
+export type RegistryRelated = {
+  name: string;
+  title: string;
+  note?: string;
+};
+
 export type RegistryComponent = {
   name: string;
   title: string;
@@ -369,6 +455,7 @@ export type RegistryComponent = {
   status: "stable" | "beta" | "deprecated";
   source: string;
   examples: RegistryExample[];
+  related: RegistryRelated[];
 };
 
 export const Index: Record<string, RegistryComponent> = {
@@ -381,6 +468,7 @@ ${components
     category: ${JSON.stringify(c.category)},
     status: "${c.status}",
     source: "registry/vianova/${c.dir}/${c.name}.tsx",
+    related: ${JSON.stringify(c.related)},
     examples: [${
       c.examples.length
         ? "\n" +

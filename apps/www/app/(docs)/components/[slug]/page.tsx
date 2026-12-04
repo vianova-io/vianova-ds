@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CodeBlock } from "@/components/code-block";
@@ -52,6 +53,37 @@ export default async function ComponentPage({
           ) : null}
         </div>
         <p className="text-muted-foreground">{entry.description}</p>
+
+        {/*
+          The family this component belongs to, from RELATED_CLUSTERS in
+          scripts/build-registry.ts. It sits here rather than at the foot of the
+          page because the question it answers -- "is this the right one of
+          these?" -- is asked before reading the examples, not after.
+
+          `next/link`, not an anchor: basePath rewrites the former and leaves a
+          raw href alone, and nothing in the export checks would catch it.
+          `flex-wrap` is not decoration either -- responsive.spec.ts measures
+          this route for document overflow down to 375px.
+        */}
+        {entry.related.length ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+            <span className="text-muted-foreground">Related</span>
+            {entry.related.map((r) => (
+              <Link
+                key={r.name}
+                href={`/components/${r.name}`}
+                className="border-border hover:border-ring/50 hover:text-primary-ink inline-flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors"
+              >
+                {r.title}
+                {r.note ? (
+                  <span className="text-muted-foreground text-xs">
+                    {r.note}
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        ) : null}
       </header>
 
       <section className="space-y-3">
