@@ -15,6 +15,8 @@ export type IndexComponent = {
   category: string;
   status: "stable" | "beta" | "deprecated";
   exampleCount: number;
+  /** Cluster siblings, so a search for one member finds the whole family. */
+  relatedNames: string[];
 };
 
 /** Searchable grid of every component, grouped by category. */

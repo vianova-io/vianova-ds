@@ -222,7 +222,9 @@ function Calendar({
           defaultClassNames.week_number_header
         ),
         week_number: cn(
-          "text-[0.8rem] text-muted-foreground select-none",
+          // The width is stated rather than left to the inner div, so the
+          // column matches its header whatever the cell happens to contain.
+          "w-(--cell-size) text-[0.8rem] text-muted-foreground select-none",
           defaultClassNames.week_number
         ),
         day: cn(
@@ -287,13 +289,24 @@ function Calendar({
         DayButton: ({ ...props }) => (
           <CalendarDayButton locale={locale} {...props} />
         ),
-        WeekNumber: ({ children, ...props }) => {
+        // A row header, so `th`, not `td`.
+        //
+        // react-day-picker hands this `week`, `scope="row"` and
+        // `role="rowheader"`. Spreading all of it onto a `td` put the week
+        // OBJECT on a DOM attribute (`week="[object Object]"`) and `scope` on
+        // an element that cannot carry it, which is why `week` is pulled out
+        // here. rdp's own WeekNumber renders a `th` for the same reason.
+        //
+        // Nothing caught this because nothing used `showWeekNumber`: the axe
+        // rules that would have (`scope-attr-valid`, `aria-allowed-role`) are
+        // best-practice-tagged, and the crawl filters to wcag2a/2aa/21a/21aa.
+        WeekNumber: ({ week: _week, children, ...props }) => {
           return (
-            <td {...props}>
+            <th {...props}>
               <div className="flex size-(--cell-size) items-center justify-center text-center">
                 {children}
               </div>
-            </td>
+            </th>
           )
         },
         ...components,

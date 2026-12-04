@@ -5,6 +5,14 @@ export type SearchableComponent = {
   title: string;
   description: string;
   category: string;
+  /**
+   * The cluster siblings' registry names, from RELATED_CLUSTERS in
+   * scripts/build-registry.ts.
+   *
+   * Optional because the rail only groups and never searches, so its narrowed
+   * objects do not carry them.
+   */
+  relatedNames?: readonly string[];
 };
 
 /**
@@ -20,6 +28,8 @@ export function matchesQuery(component: SearchableComponent, query: string): boo
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
 
+  const related = component.relatedNames ?? [];
+
   const haystack = [
     component.title,
     // The registry name matters on its own: someone who knows they want
@@ -28,6 +38,19 @@ export function matchesQuery(component: SearchableComponent, query: string): boo
     component.name.replaceAll("-", " "),
     component.category,
     component.description,
+    // A component is findable by its family. Typing "calendar" has to reach
+    // the range picker, the compare panel and the schedule editor, because
+    // the split that hides them -- Forms, Patterns and Product -- is derived
+    // from the directory and is not going to change.
+    //
+    // Names only, never the cluster notes. A note is prose written to be read
+    // on the page ("native date inputs, by design"); folding it in would make
+    // every sibling match on "native" or "design".
+    //
+    // Titles need no entry of their own: a sibling's title is titleCase of
+    // its name, so the hyphen-stripped form already covers every word in it.
+    ...related,
+    ...related.map((n) => n.replaceAll("-", " ")),
   ]
     .join(" ")
     .toLowerCase();
