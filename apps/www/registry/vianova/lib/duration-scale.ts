@@ -170,18 +170,34 @@ export function parseDuration(text: string, sourceUnit: DurationUnit = "min"): n
   return found ? total : null;
 }
 
-/** The index of the stop closest to `minutes`. */
-export function nearestStopIndex(stops: number[], minutes: number): number {
-  let best = 0;
-  let distance = Infinity;
-  for (let i = 0; i < stops.length; i += 1) {
-    const d = Math.abs(stops[i]! - minutes);
-    if (d < distance) {
-      distance = d;
-      best = i;
+/**
+ * Where a value sits on the stops, as a fractional index.
+ *
+ * A slider driven in index space needs this rather than the nearest stop. A
+ * reader who types 1h15 on a scale that steps by the hour gets 1h15 -- the
+ * value is not rounded to a stop -- so the thumb has to be drawn between the
+ * 1h and 2h stops, at 1.25, or it would sit on 1h and contradict the number in
+ * the box beside it.
+ *
+ * Out of range clamps to an end, so a bound the data cannot reach is still
+ * drawn somewhere real.
+ */
+export function stopPosition(stops: number[], value: number): number {
+  const top = stops.length - 1;
+  if (top < 0) return 0;
+  if (value <= stops[0]!) return 0;
+  if (value >= stops[top]!) return top;
+
+  for (let i = 0; i < top; i += 1) {
+    const low = stops[i]!;
+    const high = stops[i + 1]!;
+    if (value <= high) {
+      // Two identical stops would divide by zero; there is no position
+      // between them to report anyway.
+      return high === low ? i : i + (value - low) / (high - low);
     }
   }
-  return best;
+  return top;
 }
 
 /* -------------------------------------------------------------------------

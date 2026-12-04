@@ -15,8 +15,8 @@ import {
   durationScale,
   formatDuration,
   fromMinutes,
-  nearestStopIndex,
   parseDuration,
+  stopPosition,
   toMinutes,
   type DurationUnit,
 } from "@/registry/vianova/lib/duration-scale";
@@ -452,9 +452,11 @@ function RangeFacet({
  * and ticks at the boundaries show where the step size changes -- without them
  * an evenly spaced track would be quietly lying about scale.
  *
- * A consequence worth stating: a typed value snaps to the nearest stop. The
- * alternative is a thumb sitting on 1h while the filter says 1h15, and a
- * control that disagrees with itself is worse than one that is coarse.
+ * Dragging lands on stops, but a typed value is kept exactly as typed: 1h15
+ * filters at 1h15, and the thumb is drawn a quarter of the way between the 1h
+ * and 2h stops to say so. The stops are the grain of the gesture, not a grid
+ * the filter is rounded onto -- a reader who knows the number they want should
+ * not have to accept the nearest one the track happens to offer.
  */
 function DurationFacet({
   label,
@@ -494,14 +496,18 @@ function DurationFacet({
     onWrite(low <= first && high >= last ? null : [low, high]);
   };
 
-  const snap = (value: number) => stops[nearestStopIndex(stops, value)]!;
-
   // A preset only reads as active when it is the one that produced the range.
   const activePreset = condition
     ? presets.find((value) => value === lo && hi >= last)
     : undefined;
 
-  const position = (index: number) => (index / (stops.length - 1)) * 100;
+  const topIndex = stops.length - 1;
+  const position = (index: number) => (index / topIndex) * 100;
+  // Where each thumb is drawn. Fractional when a bound was typed between two
+  // stops, which is the whole reason the slider is read back this way.
+  const drawn: [number, number] = [stopPosition(stops, lo), stopPosition(stops, hi)];
+  const stopAt = (index: number) =>
+    stops[Math.min(topIndex, Math.max(0, Math.round(index)))]!;
   const numberBox = "h-7 w-14 shrink-0 px-1 text-center text-xs";
 
   return (
@@ -539,7 +545,7 @@ function DurationFacet({
           value={lo}
           unit={unit}
           className={numberBox}
-          onCommit={(next) => commit([snap(next), hi])}
+          onCommit={(next) => commit([next, hi])}
         />
 
         <div className="min-w-0 flex-1">
@@ -565,12 +571,20 @@ function DurationFacet({
               ))}
             </div>
             <Slider
-              value={[nearestStopIndex(stops, lo), nearestStopIndex(stops, hi)]}
+              value={drawn}
               min={0}
-              max={stops.length - 1}
+              max={topIndex}
               step={1}
               onValueChange={(next: number | readonly number[]) => {
-                if (Array.isArray(next)) commit([stops[next[0]!]!, stops[next[1]!]!]);
+                if (!Array.isArray(next)) return;
+                // Only the thumb that moved is re-read off the stops. The
+                // other comes back as the fractional position it was drawn at,
+                // and putting that through the stops too would quietly round a
+                // bound nobody touched.
+                commit([
+                  next[0] === drawn[0] ? lo : stopAt(next[0]!),
+                  next[1] === drawn[1] ? hi : stopAt(next[1]!),
+                ]);
               }}
               // Not aria-labelledby here, unlike RangeFacet: a name on the root
               // reaches both thumbs as the same string, so a reader holding one
@@ -579,11 +593,14 @@ function DurationFacet({
               getAriaLabel={(index: number) =>
                 `${label} ${index === 0 ? "minimum" : "maximum"}`
               }
-              // The thumb's own value is an index; announcing "3" would be the
-              // whole point of the scale missed.
-              getAriaValueText={(_formatted: string, value: number) =>
-                format(stops[value] ?? first)
-              }
+              // The thumb's own value is an index, and a fractional one at
+              // that; announcing "1.25" would be the whole point of the scale
+              // missed. The bound itself is what the reader is holding.
+              getAriaValueText={(
+                _formatted: string,
+                _value: number,
+                index: number,
+              ) => format(index === 0 ? lo : hi)}
               className="relative min-w-0 flex-1"
             />
           </div>
@@ -614,7 +631,7 @@ function DurationFacet({
           value={hi}
           unit={unit}
           className={numberBox}
-          onCommit={(next) => commit([lo, snap(next)])}
+          onCommit={(next) => commit([lo, next])}
         />
       </div>
     </div>

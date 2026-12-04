@@ -7,8 +7,8 @@ import {
   durationStops,
   formatDuration,
   fromMinutes,
-  nearestStopIndex,
   parseDuration,
+  stopPosition,
   toMinutes,
   zoneBreaks,
 } from "../registry/vianova/lib/duration-scale.ts";
@@ -102,11 +102,25 @@ test("unit conversion is symmetric", () => {
   assert.equal(fromMinutes(toMinutes(7.5, "h"), "h"), 7.5);
 });
 
-test("the nearest stop is the one actually nearest", () => {
+test("a value between two stops is drawn between them", () => {
   const stops = durationStops(0, 338);
-  assert.equal(nearestStopIndex(stops, 0), 0);
-  assert.equal(nearestStopIndex(stops, 75), 4);
-  assert.equal(nearestStopIndex(stops, 1000), stops.length - 1);
+  // [0, 15, 30, 45, 60, 120, 180, 240, 300, 360]
+  assert.equal(stopPosition(stops, 0), 0);
+  assert.equal(stopPosition(stops, 60), 4, "a stop lands exactly on its index");
+  // 1h15 is a quarter of the way from the 1h stop to the 2h one -- not 1h.
+  assert.equal(stopPosition(stops, 75), 4.25);
+  assert.equal(stopPosition(stops, 90), 4.5);
+  // Out of range clamps rather than running off the track.
+  assert.equal(stopPosition(stops, -10), 0);
+  assert.equal(stopPosition(stops, 1000), stops.length - 1);
+  assert.equal(stopPosition([], 5), 0);
+});
+
+test("every stop is drawn on its own index, whatever the unit", () => {
+  const stops = durationScale(0, 6, "h").stops;
+  stops.forEach((value, index) => {
+    assert.equal(stopPosition(stops, value), index, `${value}h`);
+  });
 });
 
 test("a scale in hours speaks hours but still reads as duration", () => {
