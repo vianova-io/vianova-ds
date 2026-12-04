@@ -17,6 +17,8 @@ export type IndexComponent = {
   exampleCount: number;
   /** Cluster siblings, so a search for one member finds the whole family. */
   relatedNames: string[];
+  /** Variants with an example, so a search for one finds its component. */
+  variantNames: string[];
 };
 
 /** Searchable grid of every component, grouped by category. */
