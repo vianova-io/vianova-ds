@@ -330,7 +330,12 @@ function FilterValueInput({
   const needed = arity(condition.operator);
   if (needed === 0) return null;
 
-  const inputType = field.type === "number" ? "number" : field.type === "date" ? "date" : "text";
+  // A duration is entered here as a raw number in its source unit. The
+  // builder is the surface for exact, arbitrary conditions; the readable
+  // "1h15" entry belongs to the facet, which knows the column's stops.
+  const numeric = field.type === "number" || field.type === "duration";
+  const inputType = numeric ? "number" : field.type === "date" ? "date" : "text";
+  const unitLabel = field.unit ?? (field.type === "duration" ? (field.sourceUnit ?? "min") : undefined);
   const scalar = Array.isArray(condition.value) ? "" : (condition.value ?? "");
 
   if (needed === 2) {
@@ -354,7 +359,7 @@ function FilterValueInput({
           value={String(max)}
           onChange={(e) => onChange([min, e.target.value])}
         />
-        {field.unit ? <span className="text-muted-foreground text-xs">{field.unit}</span> : null}
+        {unitLabel ? <span className="text-muted-foreground text-xs">{unitLabel}</span> : null}
       </div>
     );
   }
@@ -434,10 +439,10 @@ function FilterValueInput({
         className="h-8 w-44"
         value={String(scalar)}
         onChange={(e) =>
-          onChange(field.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)
+          onChange(numeric && e.target.value !== "" ? Number(e.target.value) : e.target.value)
         }
       />
-      {field.unit ? <span className="text-muted-foreground text-xs">{field.unit}</span> : null}
+      {unitLabel ? <span className="text-muted-foreground text-xs">{unitLabel}</span> : null}
     </div>
   );
 }
