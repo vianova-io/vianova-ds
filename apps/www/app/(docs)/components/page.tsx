@@ -18,6 +18,9 @@ export default function ComponentsIndexPage() {
     category: c.category,
     status: c.status,
     exampleCount: c.examples.length,
+    // Names only: the titles are derived from them and the notes are page
+    // prose, so neither earns its passage across to the client.
+    relatedNames: c.related.map((r) => r.name),
   }));
 
   return (
