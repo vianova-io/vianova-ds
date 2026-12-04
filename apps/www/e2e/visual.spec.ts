@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { EXAMPLES, NON_DETERMINISTIC , settle } from "./examples";
+import { EXAMPLES, NON_DETERMINISTIC, VISUAL_BLOCKS, settle } from "./examples";
 
 /**
  * Visual regression over every example.
@@ -26,6 +26,20 @@ test.describe("visual", () => {
       await expect(page).toHaveScreenshot(`${example}.png`, {
         // WebGL canvases differ across GPUs and drivers even for identical
         // input, so mask any that appear inside an otherwise stable example.
+        mask: [page.locator("canvas")],
+        fullPage: true,
+      });
+    });
+  }
+});
+
+test.describe("visual blocks", () => {
+  for (const block of VISUAL_BLOCKS) {
+    test(`block ${block} matches its baseline`, async ({ page }) => {
+      await page.goto(`/workspace/${block}/`);
+      await settle(page);
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page).toHaveScreenshot(`block-${block}.png`, {
         mask: [page.locator("canvas")],
         fullPage: true,
       });
