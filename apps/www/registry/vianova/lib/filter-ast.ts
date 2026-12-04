@@ -7,7 +7,9 @@
  * on the server.
  */
 
-export type FilterFieldType = "string" | "number" | "date" | "boolean" | "enum";
+import { formatDuration, toMinutes, type DurationUnit } from "@/registry/vianova/lib/duration-scale";
+
+export type FilterFieldType = "string" | "number" | "date" | "boolean" | "enum" | "duration";
 
 export type FilterField = {
   name: string;
@@ -15,8 +17,19 @@ export type FilterField = {
   type: FilterFieldType;
   /** Required for `enum`; ignored otherwise. */
   options?: { value: string; label: string }[];
-  /** Shown after the value input, e.g. "min" or "km/h". */
+  /** Shown after the value input, e.g. "min" or "km/h". Ignored for `duration`. */
   unit?: string;
+  /**
+   * The unit a `duration` field's raw values are stored in.
+   *
+   * A duration is still a plain number in the tree and in the query -- this
+   * only says what that number counts, so the same 240 reads as `4h` from a
+   * minutes column and as `4min` from a seconds one. Ignored for every other
+   * type.
+   *
+   * @default "min"
+   */
+  sourceUnit?: DurationUnit;
 };
 
 export type FilterOperator =
@@ -74,6 +87,8 @@ export const OPERATOR_LABELS: Record<FilterOperator, string> = {
 export const OPERATORS_BY_TYPE: Record<FilterFieldType, FilterOperator[]> = {
   string: ["eq", "neq", "contains", "starts-with", "in", "not-in", "is-null", "is-not-null"],
   number: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is-null", "is-not-null"],
+  // A duration is a number that reads differently; the questions are the same.
+  duration: ["eq", "neq", "gt", "gte", "lt", "lte", "between", "is-null", "is-not-null"],
   date: ["eq", "neq", "gt", "lt", "between", "is-null", "is-not-null"],
   boolean: ["eq", "is-null", "is-not-null"],
   enum: ["eq", "neq", "in", "not-in", "is-null", "is-not-null"],
@@ -225,7 +240,10 @@ export function validateFilter(tree: FilterNode, fields: FilterField[]): FilterI
       const pair = Array.isArray(value) ? value : [];
       if (pair.length !== 2 || pair.some((v) => v === "" || v === undefined || v === null)) {
         issues.push({ id: node.id, message: "Needs both a lower and an upper bound." });
-      } else if (field.type === "number" && Number(pair[0]) > Number(pair[1])) {
+      } else if (
+      (field.type === "number" || field.type === "duration") &&
+      Number(pair[0]) > Number(pair[1])
+    ) {
         issues.push({ id: node.id, message: "Lower bound is above the upper bound." });
       }
       return;
@@ -243,12 +261,19 @@ export const isFilterComplete = (tree: FilterNode, fields: FilterField[]) =>
   validateFilter(tree, fields).length === 0;
 
 function formatValue(node: FilterCondition, field: FilterField | undefined): string {
-  const label = (v: FilterPrimitive) =>
-    field?.type === "enum"
-      ? (field.options?.find((o) => o.value === String(v))?.label ?? String(v))
-      : String(v);
+  const label = (v: FilterPrimitive) => {
+    if (field?.type === "enum") {
+      return field.options?.find((o) => o.value === String(v))?.label ?? String(v);
+    }
+    // A duration carries its own unit in the text it formats to, which is why
+    // it is the one type that ignores `unit` below: "4h min" helps nobody.
+    if (field?.type === "duration") {
+      return formatDuration(toMinutes(Number(v), field.sourceUnit ?? "min"));
+    }
+    return String(v);
+  };
 
-  const unit = field?.unit ? ` ${field.unit}` : "";
+  const unit = field?.unit && field.type !== "duration" ? ` ${field.unit}` : "";
   if (Array.isArray(node.value)) {
     return node.operator === "between"
       ? `${label(node.value[0]!)}${unit} and ${label(node.value[1]!)}${unit}`

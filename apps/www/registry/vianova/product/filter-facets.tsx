@@ -2,6 +2,7 @@
 
 import {
   CalendarIcon,
+  ClockIcon,
   HashIcon,
   ListIcon,
   ToggleLeftIcon,
@@ -10,6 +11,15 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import {
+  durationScale,
+  formatDuration,
+  fromMinutes,
+  nearestStopIndex,
+  parseDuration,
+  toMinutes,
+  type DurationUnit,
+} from "@/registry/vianova/lib/duration-scale";
 import {
   newCondition,
   type FilterCondition,
@@ -61,6 +71,7 @@ import { cn } from "@/registry/vianova/lib/utils";
 /** The operator each field type is edited with. */
 const FACET_OPERATOR: Record<FilterField["type"], FilterOperator> = {
   number: "between",
+  duration: "between",
   date: "between",
   enum: "in",
   string: "in",
@@ -72,6 +83,7 @@ const FIELD_ICON: Record<
   React.ComponentType<{ className?: string }>
 > = {
   number: HashIcon,
+  duration: ClockIcon,
   date: CalendarIcon,
   enum: ListIcon,
   string: TypeIcon,
@@ -171,7 +183,7 @@ function FilterFacets({
               <span id={`${uid}-${field.name}`} className="text-xs font-medium">
                 {field.label}
               </span>
-              {field.unit ? (
+              {field.unit && field.type !== "duration" ? (
                 <span className="text-[11px] text-muted-foreground">
                   {field.unit}
                 </span>
@@ -224,6 +236,18 @@ function FacetControl({
   valueIcon?: (field: string, value: string) => React.ReactNode;
   onWrite: (next: FilterCondition["value"] | null) => void;
 }) {
+  if (field.type === "duration") {
+    return (
+      <DurationFacet
+        label={field.label}
+        unit={field.sourceUnit ?? "min"}
+        condition={condition}
+        bounds={bounds}
+        onWrite={onWrite}
+      />
+    );
+  }
+
   if (field.type === "number") {
     return (
       <RangeFacet
@@ -411,6 +435,239 @@ function RangeFacet({
         className={numberBox}
       />
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------
+ * Duration: the same two handles, over stops instead of minutes
+ * ---------------------------------------------------------------------- */
+
+/**
+ * A range on a duration column, with both ends readable and typeable.
+ *
+ * The slider is driven in index space rather than minutes. Spaced in true
+ * minutes, a track covering a day of data gives everything under an hour about
+ * 4% of its width, so the half of the data people most often ask about is
+ * unreachable by hand. Indexing the stops gives every step the same distance,
+ * and ticks at the boundaries show where the step size changes -- without them
+ * an evenly spaced track would be quietly lying about scale.
+ *
+ * A consequence worth stating: a typed value snaps to the nearest stop. The
+ * alternative is a thumb sitting on 1h while the filter says 1h15, and a
+ * control that disagrees with itself is worse than one that is coarse.
+ */
+function DurationFacet({
+  label,
+  unit,
+  condition,
+  bounds,
+  onWrite,
+}: {
+  label: string;
+  unit: DurationUnit;
+  condition: FilterCondition | undefined;
+  bounds: { min: number; max: number } | undefined;
+  onWrite: (next: FilterCondition["value"] | null) => void;
+}) {
+  const scale = React.useMemo(
+    () => durationScale(bounds?.min ?? 0, bounds?.max ?? 0, unit),
+    [bounds?.min, bounds?.max, unit],
+  );
+
+  // Same reason as RangeFacet: without real bounds the control would invent a
+  // scale and offer a range the data cannot answer.
+  if (!bounds || scale.stops.length < 2) return null;
+
+  const { stops, format, presets, ticks } = scale;
+  const first = stops[0]!;
+  const last = stops[stops.length - 1]!;
+
+  const pair = Array.isArray(condition?.value) ? condition.value.map(Number) : null;
+  const lo = pair?.[0] ?? first;
+  const hi = pair?.[1] ?? last;
+
+  // A range covering everything is not a filter. Dropping the condition rather
+  // than storing the full span keeps the count honest and the predicate cheap.
+  const commit = (next: [number, number]) => {
+    const low = Math.max(first, Math.min(next[0], next[1]));
+    const high = Math.min(last, Math.max(next[0], next[1]));
+    onWrite(low <= first && high >= last ? null : [low, high]);
+  };
+
+  const snap = (value: number) => stops[nearestStopIndex(stops, value)]!;
+
+  // A preset only reads as active when it is the one that produced the range.
+  const activePreset = condition
+    ? presets.find((value) => value === lo && hi >= last)
+    : undefined;
+
+  const position = (index: number) => (index / (stops.length - 1)) * 100;
+  const numberBox = "h-7 w-14 shrink-0 px-1 text-center text-xs";
+
+  return (
+    <div className="flex flex-col gap-2">
+      {presets.length === 0 ? null : (
+        <ToggleGroup
+          value={activePreset === undefined ? [] : [String(activePreset)]}
+          // ToggleGroup is a none-or-many control; a threshold is one or none.
+          // Taking the last pick is how the boolean facet above fakes exclusivity.
+          onValueChange={(next: string[]) => {
+            const picked = next[next.length - 1];
+            if (picked === undefined) {
+              onWrite(null);
+              return;
+            }
+            commit([Number(picked), last]);
+          }}
+          variant="outline"
+          size="sm"
+          className="w-fit flex-wrap"
+        >
+          {presets.map((value) => (
+            <ToggleGroupItem
+              key={value}
+              value={String(value)}
+              className="rounded-full"
+            >{`≥ ${format(value)}`}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+
+      <div className="flex items-start gap-1.5">
+        <DurationInput
+          label={`${label} minimum`}
+          value={lo}
+          unit={unit}
+          className={numberBox}
+          onCommit={(next) => commit([snap(next), hi])}
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="relative flex h-7 items-center">
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              {ticks.map((index) => (
+                <span
+                  key={index}
+                  className="absolute top-1/2 h-3 w-px bg-muted-foreground/40"
+                  style={{
+                    left: `${position(index)}%`,
+                    // The end ticks sit inside the track rather than straddling
+                    // it: half a tick hanging off either end reads as the track
+                    // being clipped.
+                    transform:
+                      index === 0
+                        ? "translateY(-50%)"
+                        : index === stops.length - 1
+                          ? "translate(-100%, -50%)"
+                          : "translate(-50%, -50%)",
+                  }}
+                />
+              ))}
+            </div>
+            <Slider
+              value={[nearestStopIndex(stops, lo), nearestStopIndex(stops, hi)]}
+              min={0}
+              max={stops.length - 1}
+              step={1}
+              onValueChange={(next: number | readonly number[]) => {
+                if (Array.isArray(next)) commit([stops[next[0]!]!, stops[next[1]!]!]);
+              }}
+              // Not aria-labelledby here, unlike RangeFacet: a name on the root
+              // reaches both thumbs as the same string, so a reader holding one
+              // end hears the other's name too. getAriaLabel names them apart,
+              // and aria-labelledby would win over it in the name calculation.
+              getAriaLabel={(index: number) =>
+                `${label} ${index === 0 ? "minimum" : "maximum"}`
+              }
+              // The thumb's own value is an index; announcing "3" would be the
+              // whole point of the scale missed.
+              getAriaValueText={(_formatted: string, value: number) =>
+                format(stops[value] ?? first)
+              }
+              className="relative min-w-0 flex-1"
+            />
+          </div>
+
+          <div aria-hidden className="relative mt-0.5 h-3">
+            {ticks.map((index) => (
+              <span
+                key={index}
+                className="absolute top-0 text-[10px] whitespace-nowrap text-muted-foreground"
+                style={{
+                  left: `${position(index)}%`,
+                  transform:
+                    index === 0
+                      ? "none"
+                      : index === stops.length - 1
+                        ? "translateX(-100%)"
+                        : "translateX(-50%)",
+                }}
+              >
+                {format(stops[index]!)}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <DurationInput
+          label={`${label} maximum`}
+          value={hi}
+          unit={unit}
+          className={numberBox}
+          onCommit={(next) => commit([lo, snap(next)])}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A duration as text, because "1h15" is what people mean and `4h` is what they
+ * read back.
+ *
+ * Draft state rather than writing on every keystroke: "1h15" passes through
+ * "1", "1h" and "1h1" on the way, and committing each of those moves the map
+ * three times and leaves the thumb somewhere the reader never asked for.
+ * An unparseable entry reverts on blur rather than clearing the filter.
+ */
+function DurationInput({
+  label,
+  value,
+  unit,
+  className,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  unit: DurationUnit;
+  className?: string;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = React.useState<string | null>(null);
+
+  const commit = () => {
+    if (draft === null) return;
+    const minutes = parseDuration(draft, unit);
+    setDraft(null);
+    if (minutes !== null) onCommit(fromMinutes(minutes, unit));
+  };
+
+  return (
+    <Input
+      type="text"
+      aria-label={label}
+      value={draft ?? formatDuration(toMinutes(value, unit))}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        }
+        if (e.key === "Escape") setDraft(null);
+      }}
+      className={className}
+    />
   );
 }
 
