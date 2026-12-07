@@ -5,6 +5,7 @@ import {
   categoryOrder,
   groupByCategory,
   matchesQuery,
+  variantName,
   type SearchableComponent,
 } from "../lib/search.ts";
 
@@ -51,6 +52,20 @@ const BUTTON: SearchableComponent = {
   title: "Button",
   description: "Button component, themed by @vianova/tokens.",
   category: "Actions",
+};
+
+/**
+ * The case the variant matching exists for: the duration filter is a variant
+ * of Filter Facets, not a component, so nothing else on the card says
+ * "duration".
+ */
+const FILTER_FACETS: SearchableComponent = {
+  name: "filter-facets",
+  title: "Filter Facets",
+  description: "Filter Facets — a Vianova product component.",
+  category: "Product",
+  relatedNames: ["filter-builder"],
+  variantNames: ["default", "duration", "with counts"],
 };
 
 const FAMILY = [CALENDAR, RANGE_PICKER, COMPARE_PANEL, SCHEDULE_EDITOR];
@@ -133,6 +148,39 @@ test("a component with no relatedNames still matches on its own fields", () => {
 test("unrelated components are not dragged in by the family", () => {
   assert.equal(matchesQuery(BUTTON, "date"), false);
   assert.equal(matchesQuery(CALENDAR, "slider"), false);
+});
+
+test("a variant is a way in to the component that has it", () => {
+  // What was merged as "the duration filter" lives inside Filter Facets, and
+  // before this nothing on the index said the word.
+  assert.equal(matchesQuery(FILTER_FACETS, "duration"), true);
+  assert.equal(matchesQuery(FILTER_FACETS, "counts"), true);
+  // Still narrows with the rest of the fields.
+  assert.equal(matchesQuery(FILTER_FACETS, "product duration"), true);
+  assert.equal(matchesQuery(FILTER_FACETS, "forms duration"), false);
+  // A variant nobody has an example for is not a way in.
+  assert.equal(matchesQuery(FILTER_FACETS, "currency"), false);
+});
+
+test("'default' names no variant, so it matches nothing on its own", () => {
+  // Every component has a default example. Letting it through would make one
+  // word return the entire index.
+  assert.equal(matchesQuery(FILTER_FACETS, "default"), false);
+});
+
+test("a component with no variants is unaffected", () => {
+  assert.equal(matchesQuery(BUTTON, "button"), true);
+  assert.equal(matchesQuery(BUTTON, "duration"), false);
+});
+
+test("variantName strips the component's own prefix", () => {
+  assert.equal(variantName("filter-facets", "filter-facets-duration"), "duration");
+  assert.equal(variantName("calendar", "calendar-week-numbers"), "week numbers");
+  // An example that is not prefixed keeps its own name, which is what the
+  // page shows as its title.
+  assert.equal(variantName("calendar", "schedule-editor-demo"), "schedule editor demo");
+  // The prefix must be followed by a hyphen, or "card" would eat "cards-grid".
+  assert.equal(variantName("card", "cards-grid"), "cards grid");
 });
 
 test("groupByCategory keeps the given order and drops empty groups", () => {
