@@ -373,6 +373,19 @@
       ]
     },
     {
+      "name": "operator-logos",
+      "type": "registry:lib",
+      "title": "Operator Logos",
+      "description": "Operator Logos helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/operator-logos.ts",
+          "type": "registry:lib",
+          "target": "@lib/operator-logos.ts"
+        }
+      ]
+    },
+    {
       "name": "report-grid",
       "type": "registry:lib",
       "title": "Report Grid",
@@ -412,7 +425,8 @@
       ],
       "registryDependencies": [
         "@vianova/category-style",
-        "@vianova/csv"
+        "@vianova/csv",
+        "@vianova/operator-logos"
       ]
     },
     {

@@ -10,6 +10,7 @@ import {
   type InferredColumn,
   type ParsedCsv,
 } from "@/registry/vianova/lib/csv";
+import { OPERATOR_LOGOS } from "@/registry/vianova/lib/operator-logos";
 
 /**
  * The fake Lisbon datasets, and how to read one onto a map.
@@ -469,14 +470,21 @@ export function numbersIn(sample: ParsedSample, column: string): number[] {
  * Anything saved in the picker still wins -- see `resolveStyles`. This is a
  * default, not a lock.
  *
- * ## The marks are stand-ins
+ * ## Four carry their own artwork, one does not
  *
- * Generic glyphs, following `examples/legend-categorical-logos.tsx`: this
- * repository is public, and it does not carry anyone's trademark. Each one is
- * the shape the name suggests -- a bolt, a citrus wedge, a dot -- so a row of
- * them is still read as five different operators at 16px, which is the job.
- * Replacing them with the operators' own artwork is a change to MARKS below
- * and nothing else: every surface reads through `operatorStyles`.
+ * Bolt, Dott, Lime and Voi use their real logos, inlined in
+ * `lib/operator-logos.ts`. They come with their own backgrounds, so they are
+ * `logoKind: "solid"`: the logo fills the disc and the palette colour stays
+ * where it is needed, on the map dot.
+ *
+ * Gira keeps a drawn mark, because the Figma library has no artwork for it. A
+ * glyph on a palette disc beside four logo tiles is a visible difference, and
+ * the honest one -- an approximation of somebody's logo is worse than a
+ * stand-in that is plainly a stand-in. MARKS below still holds the drawn
+ * shapes for all five, so dropping a logo falls back rather than breaking.
+ *
+ * Note that this repository is public and these are real trademarks, carried
+ * as sample data for a design system's own demos.
  *
  * ## Why not the brands' own colours
  *
@@ -575,6 +583,11 @@ export const OPERATOR_STYLES: Record<Operator, CategoryStyle> =
   Object.fromEntries(
     OPERATORS.map((operator) => {
       const color = DISC[operator];
+      const logo = OPERATOR_LOGOS[operator];
+      // A solid logo covers the disc, so there is no logo-against-badge
+      // contrast to describe and `adviseLogo` says so without reading
+      // `logoLuminance`. Setting it would be a number nothing consults.
+      if (logo) return [operator, { color, logo, logoKind: "solid" as const }];
       const ink = inkFor(color);
       return [
         operator,
