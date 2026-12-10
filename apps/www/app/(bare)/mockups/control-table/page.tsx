@@ -3,17 +3,14 @@
 import * as React from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
-  ArrowDown,
-  ArrowDownRight,
-  ArrowRight,
-  ArrowUp,
-  ArrowUpRight,
   Ban,
   BatteryLow,
   Bike,
   Car,
+  Check,
   ChevronDown,
-  ChevronRight,
+  ChevronLeft,
+  Columns3,
   ChevronUp,
   CircleParking,
   Clock,
@@ -23,22 +20,24 @@ import {
   EyeOff,
   Flag,
   GalleryHorizontal,
+  GripHorizontal,
   ListFilter,
   Menu,
+  Palette,
   Plus,
   Rows3,
   Search,
   ShieldCheck,
   Siren,
   TriangleAlert,
+  type LucideIcon,
   User,
   Wrench,
   X,
-  type LucideIcon,
 } from "lucide-react";
 
 import { CaseImage, photosOf } from "./case-image";
-import { Moped, Scooter, STREAM_SOLID } from "./fleet-icons";
+import { Moped, Scooter, STREAM_SOLID } from "../_city/fleet-icons";
 
 import { Badge } from "@/registry/vianova/ui/badge";
 import { Button } from "@/registry/vianova/ui/button";
@@ -49,7 +48,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/registry/vianova/ui/dialog";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/registry/vianova/ui/input-group";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/registry/vianova/ui/input-group";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -69,15 +72,23 @@ import {
 } from "@/registry/vianova/ui/table";
 import {
   Carousel,
+  type CarouselApi,
   CarouselContent,
   CarouselItem,
   CarouselNext,
   CarouselPrevious,
 } from "@/registry/vianova/ui/carousel";
 import { Slider } from "@/registry/vianova/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/registry/vianova/ui/toggle-group";
-import { StatusBadge, STATUS_TONE_DOT } from "@/registry/vianova/patterns/status-badge";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@/registry/vianova/ui/toggle-group";
+import {
+  StatusBadge,
+  STATUS_TONE_DOT,
+} from "@/registry/vianova/patterns/status-badge";
 import type { SortDirection } from "@/registry/vianova/patterns/table-card";
+import { ColumnHeadFilter } from "@/registry/vianova/product/column-head-filter";
 import {
   RULE_TYPES,
   RuleTypeIcon,
@@ -91,7 +102,11 @@ import {
 import { MapCanvas } from "@/registry/vianova/product/map-canvas";
 import { MapControls } from "@/registry/vianova/product/map-controls";
 import { BasemapSwitcher } from "@/registry/vianova/product/basemap-switcher";
-import { BASEMAP_BY_ID, DEFAULT_BASEMAP_ID, type BasemapId } from "@/registry/vianova/lib/basemaps";
+import {
+  BASEMAP_BY_ID,
+  DEFAULT_BASEMAP_ID,
+  type BasemapId,
+} from "@/registry/vianova/lib/basemaps";
 import {
   useCategoryPointLayer,
   type CategoryPoint,
@@ -101,9 +116,13 @@ import {
   contrastBetween,
   luminance,
   parseHex,
+  resolveStyles,
   type CategoryStyle,
 } from "@/registry/vianova/lib/category-style";
-import { OPERATOR_STYLES, type Operator } from "@/registry/vianova/lib/sample-datasets";
+import {
+  OPERATOR_STYLES,
+  type Operator,
+} from "@/registry/vianova/lib/sample-datasets";
 import { CategoryBadge } from "@/registry/vianova/product/category-badge";
 import { resolveCssColor } from "@/registry/vianova/lib/css-color";
 import { cn } from "@/registry/vianova/lib/utils";
@@ -174,7 +193,8 @@ type PointStream = "reports" | "infringements" | "vehicles";
  * picture wherever it is named, which is the thing a coloured dot could never
  * say -- three dots in three reds are three dots.
  */
-const STREAM_GLYPH: Record<PointStream, { d: string; evenOdd?: true }> = STREAM_SOLID;
+const STREAM_GLYPH: Record<PointStream, { d: string; evenOdd?: true }> =
+  STREAM_SOLID;
 
 /**
  * The disc a stream's glyph sits on, matching the colour the map paints.
@@ -192,14 +212,25 @@ const STREAM_DISC: Record<PointStream, string> = {
   vehicles: "bg-muted-foreground text-background",
 };
 
-const isStream = (layer: LayerId): layer is PointStream => layer !== "regulations";
+const isStream = (layer: LayerId): layer is PointStream =>
+  layer !== "regulations";
 
 /** A stream's glyph on its own, in `currentColor`. */
-function StreamGlyph({ stream, className }: { stream: PointStream; className?: string }) {
+function StreamGlyph({
+  stream,
+  className,
+}: {
+  stream: PointStream;
+  className?: string;
+}) {
   const glyph = STREAM_GLYPH[stream];
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn("size-full", className)}>
-      <path d={glyph.d} fill="currentColor" fillRule={glyph.evenOdd ? "evenodd" : "nonzero"} />
+      <path
+        d={glyph.d}
+        fill="currentColor"
+        fillRule={glyph.evenOdd ? "evenodd" : "nonzero"}
+      />
     </svg>
   );
 }
@@ -231,7 +262,9 @@ function inkOn(color: string, bar = 3): string {
 function rgbOf(color: string): [number, number, number] | null {
   const hex = parseHex(color);
   if (hex) return hex;
-  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(color.trim());
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(
+    color.trim(),
+  );
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
@@ -257,7 +290,15 @@ function glyphUrl(stream: PointStream, ink: string): string {
  * choice made here -- see `RuleTypeIcon`: a rule never reads as a category
  * badge, because the two sit side by side.
  */
-function Mark({ layer, type, className }: { layer: LayerId; type?: RuleType; className?: string }) {
+function Mark({
+  layer,
+  type,
+  className,
+}: {
+  layer: LayerId;
+  type?: RuleType;
+  className?: string;
+}) {
   if (isStream(layer))
     return (
       <span
@@ -376,10 +417,12 @@ const OPERATOR_STYLE: Record<string, CategoryStyle> = Object.fromEntries(
     // An operator the DS already ships is taken from it entire -- colour, logo
     // and kind -- so this mockup only ever ADDS operators to the set.
     const shipped = OPERATOR_SHIPPED[name];
-    if (shipped) return [name, OPERATOR_STYLES[shipped] satisfies CategoryStyle];
+    if (shipped)
+      return [name, OPERATOR_STYLES[shipped] satisfies CategoryStyle];
     const color = OPERATOR_DISC[name] ?? "#6b7280";
     const logo = OPERATOR_LOGO[name];
-    if (logo) return [name, { color, logo, logoKind: "solid" } satisfies CategoryStyle];
+    if (logo)
+      return [name, { color, logo, logoKind: "solid" } satisfies CategoryStyle];
     return [
       name,
       {
@@ -392,6 +435,36 @@ const OPERATOR_STYLE: Record<string, CategoryStyle> = Object.fromEntries(
     ];
   }),
 );
+
+/**
+ * A status's colour on the map, read off the badge it already wears.
+ *
+ * Not CATEGORY_PALETTE, which is what `resolveStyles` would reach for: the
+ * table sets Pending review in `--warning` two feet below the map, and a dot
+ * in the palette's teal for the same word is the workspace contradicting
+ * itself. The palette is right for a column the house has no opinion about --
+ * a reason, an outcome -- and wrong for the one column it has already ruled
+ * on.
+ */
+const TONE_TOKEN: Record<string, string> = {
+  success: "--success",
+  warning: "--warning",
+  info: "--info",
+  destructive: "--destructive",
+  neutral: "--muted-foreground",
+};
+
+const statusStyles = (): Record<string, CategoryStyle> =>
+  Object.fromEntries(
+    Object.entries(STATUS_TONE).map(([value, tone]) => [
+      value,
+      {
+        color:
+          resolveCssColor(TONE_TOKEN[tone] ?? "--muted-foreground") ??
+          "#6b7280",
+      } satisfies CategoryStyle,
+    ]),
+  );
 
 /** One operator's badge, or nothing where the name is not an operator's. */
 function operatorMark(name: string): React.ReactNode {
@@ -452,20 +525,36 @@ const NO_VIEW: View = { filters: {} };
 /** The bounds, as the sliders and the smart filters both name them. */
 type Bound = "within" | "battery";
 
-function useView() {
-  const [view, setView] = React.useState<View>(NO_VIEW);
+/**
+ * One view per dataset, rather than one for the workspace.
+ *
+ * The filters live on the layer cards now, and all four layers are drawn at
+ * once -- so each one has to narrow on its own. A single shared view would
+ * mean pressing "From citizens" on Reported devices also filtered Vehicles,
+ * which share no such column, and emptied the map.
+ */
+function useViews() {
+  const [views, setViews] = React.useState<Record<Dataset, View>>({
+    reports: NO_VIEW,
+    infringements: NO_VIEW,
+    vehicles: NO_VIEW,
+    regulations: NO_VIEW,
+  });
+  const edit = (id: Dataset, f: (v: View) => View) =>
+    setViews((all) => ({ ...all, [id]: f(all[id]) }));
   return {
-    view,
-    onFilter: (column: string, next: string[]) =>
-      setView((v) => ({ ...v, filters: { ...v.filters, [column]: next } })),
-    onSort: (column: string, dir: SortDirection) =>
-      setView((v) => ({ ...v, sort: { column, dir } })),
+    views,
+    onFilter: (id: Dataset, column: string, next: string[]) =>
+      edit(id, (v) => ({ ...v, filters: { ...v.filters, [column]: next } })),
+    onSort: (id: Dataset, column: string, dir: SortDirection) =>
+      edit(id, (v) => ({ ...v, sort: { column, dir } })),
     /** `undefined` takes the bound off; the slider's own "any" end sends that. */
-    onBound: (bound: Bound, next: number | undefined) =>
-      setView((v) => ({ ...v, [bound]: next })),
+    onBound: (id: Dataset, bound: Bound, next: number | undefined) =>
+      edit(id, (v) => ({ ...v, [bound]: next })),
     /** Replaces everything a view narrows by, keeping the sort. A smart filter sends this. */
-    onReplace: (next: Omit<View, "sort">) => setView((v) => ({ ...next, sort: v.sort })),
-    clear: () => setView((v) => ({ sort: v.sort, filters: {} })),
+    onReplace: (id: Dataset, next: Omit<View, "sort">) =>
+      edit(id, (v) => ({ ...next, sort: v.sort })),
+    clear: (id: Dataset) => edit(id, (v) => ({ sort: v.sort, filters: {} })),
   };
 }
 
@@ -488,7 +577,8 @@ function hoursSince(iso: string | undefined): number {
 }
 
 /** "18%" as 18. NaN for anything that is not a percentage, e.g. an em dash. */
-const percentOf = (value: string | undefined) => Number.parseInt(value ?? "", 10);
+const percentOf = (value: string | undefined) =>
+  Number.parseInt(value ?? "", 10);
 
 /** Whether a view narrows anything at all, bounds included. */
 const narrows = (view: View) =>
@@ -567,7 +657,8 @@ function applyView(
 ): Row[] {
   const kept = rows.filter((row) => {
     // The bounds first: they are the cheap test, and the one a slider moves.
-    if (view.within !== undefined && hoursSince(row._at) > view.within) return false;
+    if (view.within !== undefined && hoursSince(row._at) > view.within)
+      return false;
     if (view.battery !== undefined && columns.includes("Battery")) {
       const left = percentOf(row.Battery);
       if (Number.isNaN(left) || left > view.battery) return false;
@@ -591,124 +682,6 @@ function applyView(
 }
 
 /**
- * A column head that filters, and sorts.
- *
- * Built on SortableTableHead's anatomy -- the head's own label IS the button,
- * inset by -mx-1 so its text still lines up with the cells under it -- because
- * a reader should not have to learn two kinds of clickable column head, and
- * because a head that grows a control of its own changes the column's width.
- *
- * Sort and filter share one menu. They are the only two things anyone asks a
- * column for, and giving each its own target puts two of them in a 32px head
- * and makes the touch floor unreachable. A column with no values worth
- * choosing from -- a time, a free id -- passes no options and the menu is the
- * sort alone.
- */
-function HeadFilter({
-  label,
-  options = [],
-  chosen = [],
-  mark,
-  onChange,
-  sort,
-  onSort,
-}: {
-  label: string;
-  options?: string[];
-  chosen?: string[];
-  /**
-   * The picture a value wears, where it has one. The menu is where an
-   * operator is PICKED, so leaving its badge out of the one list that is
-   * nothing but operator names would be the one place it is missing.
-   */
-  mark?: (value: string) => React.ReactNode;
-  onChange?: (next: string[]) => void;
-  sort?: SortDirection;
-  onSort?: (dir: SortDirection) => void;
-}) {
-  const Glyph = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <button
-            type="button"
-            // -mx-1 keeps the label lined up with the cells under it, as
-            // SortableTableHead does. The coarse floor is a min-height and not
-            // a height: on a mouse the head stays the size it has always been,
-            // and only a touch pointer pushes it to 44px -- which is the whole
-            // reason sort and filter share one menu instead of taking a target
-            // each.
-            className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1.5 rounded px-1 whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:px-2"
-          />
-        }
-      >
-        {label}
-        {chosen.length ? (
-          <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px] tabular-nums">
-            {chosen.length}
-          </span>
-        ) : null}
-        {Glyph ? (
-          <Glyph className="size-3" aria-hidden />
-        ) : (
-          <ChevronDown className="size-3 opacity-50" aria-hidden />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        {onSort ? (
-          <>
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => onSort("asc")}>
-                <ArrowUp />
-                Sort ascending
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSort("desc")}>
-                <ArrowDown />
-                Sort descending
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            {options.length ? <DropdownMenuSeparator /> : null}
-          </>
-        ) : null}
-        {options.length && onChange ? (
-          <DropdownMenuGroup>
-            {options.map((option) => (
-              <DropdownMenuCheckboxItem
-                key={option}
-                checked={chosen.includes(option)}
-                // The menu stays open: a filter is two or three values, and
-                // reopening the head for each one is three trips.
-                closeOnClick={false}
-                onCheckedChange={() =>
-                  onChange(
-                    chosen.includes(option)
-                      ? chosen.filter((v) => v !== option)
-                      : [...chosen, option],
-                  )
-                }
-              >
-                {mark?.(option)}
-                {option}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuGroup>
-        ) : null}
-        {chosen.length && onChange ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onChange([])}>
-              <X />
-              Clear this filter
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/**
  * What is filtered right now, under the band.
  *
  * A filter that lives in a column head goes off screen when the table is
@@ -719,12 +692,22 @@ function FilterStrip({
   view,
   columns,
   onFilter,
+  except,
 }: {
   view: View;
   columns: string[];
   onFilter: (column: string, next: string[]) => void;
+  /*
+   * Columns a pressed shortcut is already answering for. "Open past a day" IS
+   * Status and Open since; listing those two underneath as well said the same
+   * thing twice and offered an X that would half-undo a shortcut still drawn
+   * as pressed.
+   */
+  except?: Set<string>;
 }) {
-  const on = columns.filter((column) => view.filters[column]?.length);
+  const on = columns.filter(
+    (column) => view.filters[column]?.length && !except?.has(column),
+  );
   if (!on.length) return null;
   return (
     <>
@@ -789,23 +772,35 @@ const SMART: Record<Dataset, Smart[]> = {
       label: "Open past a day",
       icon: Siren,
       apply: {
-        filters: { Status: ["Pending review", "New", "Seen"], "Open since": ["Over 24 h"] },
+        filters: {
+          Status: ["Pending review", "New", "Seen"],
+          "Open since": ["Over 24 h"],
+        },
       },
     },
     {
       id: "blocking",
       label: "In the way",
       icon: TriangleAlert,
-      apply: { filters: { Reason: ["Obstruction of traffic", "Blocking a ramp"] } },
+      apply: {
+        filters: { Reason: ["Obstruction of traffic", "Blocking a ramp"] },
+      },
     },
-    { id: "citizen", label: "From citizens", icon: User, apply: { filters: { Origin: ["Citizen"] } } },
+    {
+      id: "citizen",
+      label: "From citizens",
+      icon: User,
+      apply: { filters: { Origin: ["Citizen"] } },
+    },
   ],
   infringements: [
     {
       id: "nogo",
       label: "No-go past a day",
       icon: Siren,
-      apply: { filters: { Regulation: ["No go"], "Last event": ["Over 24 h"] } },
+      apply: {
+        filters: { Regulation: ["No go"], "Last event": ["Over 24 h"] },
+      },
     },
     {
       id: "unseen",
@@ -845,9 +840,16 @@ const SMART: Record<Dataset, Smart[]> = {
       id: "live",
       label: "Breached and in force",
       icon: Siren,
-      apply: { filters: { "Breaching now": ["Breaching"], Active: ["In force"] } },
+      apply: {
+        filters: { "Breaching now": ["Breaching"], Active: ["In force"] },
+      },
     },
-    { id: "nogo", label: "No-go zones", icon: Ban, apply: { filters: { Type: ["No go"] } } },
+    {
+      id: "nogo",
+      label: "No-go zones",
+      icon: Ban,
+      apply: { filters: { Type: ["No go"] } },
+    },
   ],
 };
 
@@ -860,13 +862,24 @@ const SMART: Record<Dataset, Smart[]> = {
  * the bar on -- Operator has nine values and no icons, so it stays in its
  * column head where it has always been.
  */
-const ICON_FILTER: Record<Dataset, { column: string; mark: (value: string) => React.ReactNode }> = {
+const ICON_FILTER: Record<
+  Dataset,
+  { column: string; mark: (value: string) => React.ReactNode }
+> = {
   reports: { column: "Origin", mark: (value) => <OriginIcon origin={value} /> },
-  infringements: { column: "Vehicle type", mark: (value) => <VehicleTypeIcon type={value} /> },
-  vehicles: { column: "Vehicle type", mark: (value) => <VehicleTypeIcon type={value} /> },
+  infringements: {
+    column: "Vehicle type",
+    mark: (value) => <VehicleTypeIcon type={value} />,
+  },
+  vehicles: {
+    column: "Vehicle type",
+    mark: (value) => <VehicleTypeIcon type={value} />,
+  },
   regulations: {
     column: "Type",
-    mark: (value) => <RuleTypeIcon type={RULE_TYPE_KEY[value] ?? "no_parking"} size="sm" />,
+    mark: (value) => (
+      <RuleTypeIcon type={RULE_TYPE_KEY[value] ?? "no_parking"} size="sm" />
+    ),
   },
 };
 
@@ -878,7 +891,16 @@ const ICON_FILTER: Record<Dataset, { column: string; mark: (value: string) => Re
  * make the slider's whole range reachable with the arrow keys in seven
  * presses.
  */
-const WITHIN_STOPS: (number | undefined)[] = [1, 3, 6, 12, 24, 48, 72, undefined];
+const WITHIN_STOPS: (number | undefined)[] = [
+  1,
+  3,
+  6,
+  12,
+  24,
+  48,
+  72,
+  undefined,
+];
 
 const withinLabel = (hours: number | undefined) =>
   hours === undefined ? "any" : hours < 24 ? `${hours} h` : `${hours / 24} d`;
@@ -893,11 +915,80 @@ const withinLabel = (hours: number | undefined) =>
  */
 function holds(view: View, apply: Omit<View, "sort">): boolean {
   if (apply.within !== undefined && view.within !== apply.within) return false;
-  if (apply.battery !== undefined && view.battery !== apply.battery) return false;
+  if (apply.battery !== undefined && view.battery !== apply.battery)
+    return false;
   return Object.entries(apply.filters).every(([column, values]) => {
     const on = view.filters[column] ?? [];
-    return on.length === values.length && values.every((value) => on.includes(value));
+    return values.length > 0 && values.every((value) => on.includes(value));
   });
+}
+
+/**
+ * A view with a shortcut's conditions added to whatever is already on.
+ *
+ * Added, not substituted. Pressing one used to wipe the others, so "open past
+ * a day" AND "from citizens" -- the first question anyone actually asks of
+ * this screen -- could not be put. Within a column the values join, which is
+ * how a multi-select has always read here: `State` holding both In use and
+ * Maintenance means either. Across columns they stack, so each press can only
+ * narrow.
+ */
+function addShortcut(view: View, apply: Omit<View, "sort">): Omit<View, "sort"> {
+  const filters: Record<string, string[]> = { ...view.filters };
+  for (const [column, values] of Object.entries(apply.filters)) {
+    const was = filters[column] ?? [];
+    filters[column] = [...was, ...values.filter((value) => !was.includes(value))];
+  }
+  return {
+    filters,
+    within: apply.within ?? view.within,
+    battery: apply.battery ?? view.battery,
+  };
+}
+
+/**
+ * A view with one shortcut's conditions taken back out.
+ *
+ * What another pressed shortcut still needs stays. Two of Infringements'
+ * three ask for `Last event: Over 24 h`, and two of Vehicles' three narrow
+ * `State`: releasing one and taking the shared condition with it would
+ * silently widen the other, which would then be drawn as pressed while no
+ * longer holding. A value is removed only when nothing else is asking for it.
+ */
+function dropShortcut(
+  set: DatasetSpec,
+  view: View,
+  target: Smart,
+): Omit<View, "sort"> {
+  const needed = new Map<string, Set<string>>();
+  let keepWithin = false;
+  let keepBattery = false;
+  for (const other of SMART[set.id]) {
+    if (other.id === target.id || !holds(view, other.apply)) continue;
+    for (const [column, values] of Object.entries(other.apply.filters)) {
+      const keep = needed.get(column) ?? new Set<string>();
+      for (const value of values) keep.add(value);
+      needed.set(column, keep);
+    }
+    if (other.apply.within !== undefined) keepWithin = true;
+    if (other.apply.battery !== undefined) keepBattery = true;
+  }
+  const filters: Record<string, string[]> = { ...view.filters };
+  for (const [column, values] of Object.entries(target.apply.filters)) {
+    const keep = needed.get(column);
+    filters[column] = (filters[column] ?? []).filter(
+      (value) => !values.includes(value) || Boolean(keep?.has(value)),
+    );
+  }
+  return {
+    filters,
+    within:
+      target.apply.within !== undefined && !keepWithin ? undefined : view.within,
+    battery:
+      target.apply.battery !== undefined && !keepBattery
+        ? undefined
+        : view.battery,
+  };
 }
 
 /**
@@ -908,153 +999,6 @@ function holds(view: View, apply: Omit<View, "sort">): boolean {
  * and over are already waiting, plus the two things a menu of values cannot
  * express at all: a duration and a percentage.
  */
-function FilterBar({
-  set,
-  base,
-  view,
-  onFilter,
-  onBound,
-  onReplace,
-  onClear,
-}: {
-  set: DatasetSpec;
-  /** The slice's rows before this view narrows them: what the counts are of. */
-  base: Row[];
-  view: View;
-  onFilter: (column: string, next: string[]) => void;
-  onBound: (bound: Bound, next: number | undefined) => void;
-  onReplace: (next: Omit<View, "sort">) => void;
-  onClear: () => void;
-}) {
-  const smart = SMART[set.id];
-  const icons = ICON_FILTER[set.id];
-  const options = optionsOf(set.rows, keyOf(set, icons.column), icons.column);
-  const chosen = view.filters[icons.column] ?? [];
-  const left = (apply: Omit<View, "sort">) =>
-    applyView(base, set.columns, apply as View, set.keys).length;
-  const withinAt = Math.max(0, WITHIN_STOPS.indexOf(view.within));
-  /** Whether these rows are events at all, which is what a time bound needs. */
-  const timed = set.columns.some((column) => TIME_COLUMNS.includes(column));
-
-  return (
-    <div className="bg-muted/30 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {smart.map((shortcut) => {
-          const on = holds(view, shortcut.apply);
-          const count = left(shortcut.apply);
-          return (
-            <Button
-              key={shortcut.id}
-              type="button"
-              size="sm"
-              variant={on ? "default" : "outline"}
-              aria-pressed={on}
-              // Nothing to go to is said by the control rather than found out
-              // by pressing it and landing on an empty table. The count is
-              // still there, because "none right now" is the answer to half
-              // the questions these ask.
-              disabled={count === 0 && !on}
-              onClick={() => onReplace(on ? { filters: {} } : shortcut.apply)}
-              className="lg:pointer-coarse:h-11 h-7 gap-1.5 rounded-full px-2.5 text-xs"
-            >
-              <shortcut.icon className="size-3.5" />
-              {shortcut.label}
-              <span className={cn("tabular-nums", !on && "text-muted-foreground")}>{count}</span>
-            </Button>
-          );
-        })}
-      </div>
-
-      <span aria-hidden className="bg-border hidden h-5 w-px sm:block" />
-
-      <ToggleGroup
-        multiple
-        size="sm"
-        variant="outline"
-        spacing={0}
-        value={chosen}
-        onValueChange={(next) => onFilter(icons.column, next)}
-        aria-label={icons.column}
-      >
-        {options.map((value) => (
-          <ToggleGroupItem
-            key={value}
-            value={value}
-            // The name is the title and not a label beside the icon: four
-            // labelled buttons is the column menu again, in more space.
-            title={value}
-            aria-label={value}
-            className="lg:pointer-coarse:size-11 size-7 p-0"
-          >
-            {icons.mark(value)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-
-      {/* Only where the rows are events. A regulation has no "when" of its
-          own -- it is in force or it is not -- so the one slider that would
-          match nothing is not offered to it. */}
-      {timed && (
-        <>
-          <span aria-hidden className="bg-border hidden h-5 w-px sm:block" />
-          <label className="flex items-center gap-2 text-xs">
-            <Clock aria-hidden className="text-muted-foreground size-3.5" />
-            <span className="text-muted-foreground">Last</span>
-            <span className="w-20">
-              <Slider
-                min={0}
-                max={WITHIN_STOPS.length - 1}
-                step={1}
-                value={withinAt}
-                onValueChange={(next) =>
-                  onBound("within", WITHIN_STOPS[Array.isArray(next) ? (next[0] ?? 0) : next])
-                }
-              />
-            </span>
-            <span className="w-8 tabular-nums">{withinLabel(view.within)}</span>
-          </label>
-        </>
-      )}
-
-      {set.columns.includes("Battery") && (
-        <label className="flex items-center gap-2 text-xs">
-          <BatteryLow aria-hidden className="text-muted-foreground size-3.5" />
-          <span className="text-muted-foreground">Under</span>
-          <span className="w-20">
-            <Slider
-              min={5}
-              max={100}
-              step={5}
-              value={view.battery ?? 100}
-              onValueChange={(next) => {
-                const at = Array.isArray(next) ? (next[0] ?? 100) : next;
-                onBound("battery", at >= 100 ? undefined : at);
-              }}
-            />
-          </span>
-          <span className="w-8 tabular-nums">
-            {view.battery === undefined ? "any" : `${view.battery}%`}
-          </span>
-        </label>
-      )}
-
-      {narrows(view) && (
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <FilterStrip view={view} columns={set.columns} onFilter={onFilter} />
-          <Button
-            variant="ghost"
-            size="sm"
-            className="lg:pointer-coarse:h-11 text-muted-foreground h-7 text-xs"
-            onClick={onClear}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /* The real map                                                               */
 /* -------------------------------------------------------------------------- */
@@ -1104,6 +1048,23 @@ const POINT_RADIUS = 8;
  */
 const POINT_ID = "control-table-points";
 const ZONE_ID = "control-table-zones";
+/** The ring around whichever mark was clicked. */
+const HALO_ID = "control-table-halo";
+
+/**
+ * What a click on the map reported.
+ *
+ * A dot gives a position and the layer it belongs to, and the row is found by
+ * matching that position. A zone gives neither usefully -- the position is
+ * wherever the finger landed inside a polygon, and a regulation has no spot of
+ * its own -- so it carries `name` instead, and is matched by that.
+ */
+type Pick_ = {
+  position: [number, number];
+  category: string;
+  /** Set only for a regulation zone: the rule's own name. */
+  name?: string;
+};
 
 /** How far a metre is in degrees at a given latitude. */
 function perMetre(lat: number) {
@@ -1150,7 +1111,9 @@ function corridor(line: [number, number][], width: number): [number, number][] {
 
 /** The ring MapLibre draws for a regulation, whichever shape it is. */
 function ringOf(zone: Zone): [number, number][] {
-  return zone.kind === "area" ? [...zone.ring, zone.ring[0]!] : corridor(zone.line, zone.width);
+  return zone.kind === "area"
+    ? [...zone.ring, zone.ring[0]!]
+    : corridor(zone.line, zone.width);
 }
 
 /**
@@ -1169,7 +1132,10 @@ function inRing(at: [number, number], ring: [number, number][]): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const a = ring[i]!;
     const b = ring[j]!;
-    if (a[1] > at[1] !== b[1] > at[1] && at[0] < ((b[0] - a[0]) * (at[1] - a[1])) / (b[1] - a[1]) + a[0]) {
+    if (
+      a[1] > at[1] !== b[1] > at[1] &&
+      at[0] < ((b[0] - a[0]) * (at[1] - a[1])) / (b[1] - a[1]) + a[0]
+    ) {
       inside = !inside;
     }
   }
@@ -1191,17 +1157,41 @@ function metresBetween(a: [number, number], b: [number, number]): number {
  * a measurement anybody will act on, and saying "41 m" when the truth is 38 is
  * a smaller lie than leaving the reader to guess.
  */
-function zoneContextAt(at: [number, number] | null): { inside: string[]; parking: number | null } {
+/**
+ * Which regulations are parking, by name.
+ *
+ * Read off the regulations dataset rather than matched on the name: the zones
+ * are called things like "RPZ (regulated parking zone) -- Saint-Gilles", so a
+ * `startsWith("Parking")` test -- the first version of this -- matched none of
+ * them and silently dropped the distance line from every panel.
+ */
+const PARKING_ZONES = new Set(
+  (DATASETS.find((d) => d.id === "regulations")?.rows ?? [])
+    .filter((row) => row.Type === "Parking")
+    .map((row) => row.Regulation ?? ""),
+);
+
+function zoneContextAt(at: [number, number] | null): {
+  inside: string[];
+  parking: number | null;
+} {
   if (!at) return { inside: [], parking: null };
   const inside: string[] = [];
   let parking: number | null = null;
   for (const [name, zone] of Object.entries(REGULATION_ZONE)) {
     const ring = ringOf(zone);
-    if (inRing(at, ring)) inside.push(name);
-    if (name.startsWith("Parking")) {
-      for (const vertex of ring) {
-        const away = metresBetween(at, vertex);
-        if (parking === null || away < parking) parking = away;
+    const within = inRing(at, ring);
+    if (within) inside.push(name);
+    if (PARKING_ZONES.has(name)) {
+      /* Standing in a parking zone is nought metres from one, which is worth
+         saying plainly rather than as a rounded distance. */
+      if (within) {
+        parking = 0;
+      } else {
+        for (const vertex of ring) {
+          const away = metresBetween(at, vertex);
+          if (parking === null || away < parking) parking = away;
+        }
       }
     }
   }
@@ -1307,15 +1297,22 @@ function ControlMap({
   pick,
   onPick,
   detail,
+  markStyles,
 }: {
   points: CategoryPoint[];
   /** The regulations to draw as areas. Empty when the tab is off. */
   zones: { name: string; type: string }[];
   /** What the open tooltip describes, or null. */
-  pick: { position: [number, number]; category: string } | null;
-  onPick: (next: { position: [number, number]; category: string } | null) => void;
+  pick: Pick_ | null;
+  onPick: (next: Pick_ | null) => void;
   /** What to say about the picked dot. The caller holds the rows, so it writes this. */
   detail?: React.ReactNode;
+  /**
+   * A style per value, for the layers coloured by a column rather than whole.
+   * Merged OVER the three stream colours, so a layer that is coloured by one
+   * of its own columns stops using its layer colour.
+   */
+  markStyles?: Record<string, CategoryStyle>;
 }) {
   const [map, setMap] = React.useState<MapLibreMap | null>(null);
   /** Counts styles, so the colours are re-read after a light/dark switch. */
@@ -1349,12 +1346,19 @@ function ControlMap({
       };
       return {
         reports: on("reports", resolveCssColor("--destructive") ?? "#dc2626"),
-        infringements: on("infringements", resolveCssColor("--destructive-ink") ?? "#b91c1c"),
-        vehicles: on("vehicles", resolveCssColor("--muted-foreground") ?? "#6b7280"),
+        infringements: on(
+          "infringements",
+          resolveCssColor("--destructive-ink") ?? "#b91c1c",
+        ),
+        vehicles: on(
+          "vehicles",
+          resolveCssColor("--muted-foreground") ?? "#6b7280",
+        ),
+        ...markStyles,
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [epoch],
+    [epoch, markStyles],
   );
 
   useCategoryPointLayer({
@@ -1388,7 +1392,14 @@ function ControlMap({
         return [
           {
             type: "Feature" as const,
-            properties: { color: ruleTypeColor(key), shield: shieldId(key) },
+            /* `name` so a click on the fill can say which rule it landed on:
+               a zone has no position of its own to match a row by, the way a
+               dot does. */
+            properties: {
+              color: ruleTypeColor(key),
+              shield: shieldId(key),
+              name,
+            },
             geometry: {
               type: "Polygon" as const,
               coordinates: [ringOf(zone)],
@@ -1407,7 +1418,9 @@ function ControlMap({
     map.addSource(ZONE_ID, { type: "geojson", data });
     // Under the dots: a zone is the ground a vehicle stands on, and a fill
     // over the marks would hide the thing the zone is about.
-    const below = map.getLayer(`${POINT_ID}-dots`) ? `${POINT_ID}-dots` : undefined;
+    const below = map.getLayer(`${POINT_ID}-dots`)
+      ? `${POINT_ID}-dots`
+      : undefined;
     map.addLayer(
       {
         id: `${ZONE_ID}-fill`,
@@ -1430,6 +1443,22 @@ function ControlMap({
       },
       below,
     );
+    /* The one that was clicked, in the zone's own colour at three times the
+       weight. Filtered to nothing until a click names a zone. */
+    map.addLayer(
+      {
+        id: `${ZONE_ID}-chosen`,
+        type: "line",
+        source: ZONE_ID,
+        filter: ["==", ["get", "name"], ""],
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 3.5,
+          "line-opacity": 1,
+        },
+      },
+      below,
+    );
   }, [map, epoch, zones]);
 
   /*
@@ -1442,7 +1471,9 @@ function ControlMap({
     if (!map || zones.length === 0) return;
     const marks = `${ZONE_ID}-marks`;
     let cancelled = false;
-    const types = [...new Set(zones.map(({ type }) => RULE_TYPE_KEY[type] ?? "no_parking"))];
+    const types = [
+      ...new Set(zones.map(({ type }) => RULE_TYPE_KEY[type] ?? "no_parking")),
+    ];
     void (async () => {
       const drawn = await Promise.all(
         types.map(async (type) => [type, await shieldImage(type)] as const),
@@ -1457,7 +1488,9 @@ function ControlMap({
       // Under the dots, for the same reason the fill is: the vehicle standing
       // in the zone is the thing being looked for, and a shield over a badge
       // would hide it.
-      const below = map.getLayer(`${POINT_ID}-dots`) ? `${POINT_ID}-dots` : undefined;
+      const below = map.getLayer(`${POINT_ID}-dots`)
+        ? `${POINT_ID}-dots`
+        : undefined;
       map.addLayer(
         {
           id: marks,
@@ -1502,26 +1535,57 @@ function ControlMap({
     // something it can hit -- 44px across on touch, which is where this is
     // read in the field.
     const grab = () =>
-      typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? 22 : 12;
+      typeof window !== "undefined" &&
+      window.matchMedia("(pointer: coarse)").matches
+        ? 22
+        : 12;
     const hit = (e: { lngLat: { lng: number; lat: number } }) => {
       const at = map.project([e.lngLat.lng, e.lngLat.lat]);
       const r = grab();
-      const found = map.queryRenderedFeatures(
-        [
-          [at.x - r, at.y - r],
-          [at.x + r, at.y + r],
-        ],
-        { layers: drawn() },
-      )[0];
-      if (!found) return onPick(null);
-      const g = found.geometry as {
-        type: string;
-        coordinates: [number, number];
-      };
-      onPick({
-        position: g.coordinates,
-        category: String((found.properties as { category?: string })?.category ?? ""),
-      });
+      const box: [[number, number], [number, number]] = [
+        [at.x - r, at.y - r],
+        [at.x + r, at.y + r],
+      ];
+      const found = map.queryRenderedFeatures(box, { layers: drawn() })[0];
+      if (found) {
+        const g = found.geometry as {
+          type: string;
+          coordinates: [number, number];
+        };
+        return onPick({
+          position: g.coordinates,
+          category: String(
+            (found.properties as { category?: string })?.category ?? "",
+          ),
+        });
+      }
+      /*
+       * Nothing on a mark, so try the zones underneath. A dot wins a tie by
+       * being queried first: the marks are drawn over the fills, and a click
+       * on a vehicle standing in a no-go zone is a click on the vehicle.
+       *
+       * Queried at the exact point rather than through the 44px box the dots
+       * get -- a zone is hundreds of metres across and needs no help being
+       * hit, and a fat box would swallow clicks meant for the empty map
+       * beside one.
+       */
+      const fill = `${ZONE_ID}-fill`;
+      const zone = map.getLayer(fill)
+        ? map.queryRenderedFeatures(
+            [at.x, at.y] as unknown as [number, number],
+            {
+              layers: [fill],
+            },
+          )[0]
+        : undefined;
+      if (zone) {
+        return onPick({
+          position: [e.lngLat.lng, e.lngLat.lat],
+          category: "regulations",
+          name: String((zone.properties as { name?: string })?.name ?? ""),
+        });
+      }
+      return onPick(null);
     };
     const enter = () => void (map.getCanvas().style.cursor = "pointer");
     const leave = () => void (map.getCanvas().style.cursor = "");
@@ -1538,6 +1602,68 @@ function ControlMap({
       }
     };
   }, [map, epoch, onPick]);
+
+  /*
+   * The ring around the mark that was clicked.
+   *
+   * A layer of its own, with a source of one feature, rather than a paint
+   * expression on the dots: that layer belongs to `useCategoryPointLayer`,
+   * and a page reaching into another component's paint to say "this one is
+   * selected" is a page that breaks the next time the hook changes. Drawn
+   * under the dots, so the mark keeps its own colour and the ring reads as
+   * something around it.
+   *
+   * Zones get the same answer in their own terms -- a heavier outline on the
+   * one that was hit -- because a zone has no dot to ring.
+   */
+  React.useEffect(() => {
+    if (!map) return;
+    const ring = resolveCssColor("--primary-ink") ?? "#0f766e";
+    const spot =
+      pick && pick.category !== "regulations" ? pick.position : undefined;
+    const data = {
+      type: "FeatureCollection" as const,
+      features: spot
+        ? [
+            {
+              type: "Feature" as const,
+              properties: {},
+              geometry: { type: "Point" as const, coordinates: spot },
+            },
+          ]
+        : [],
+    };
+    const chosen = `${ZONE_ID}-chosen`;
+    if (map.getLayer(chosen)) {
+      map.setFilter(chosen, [
+        "==",
+        ["get", "name"],
+        pick?.category === "regulations" ? (pick.name ?? "") : "",
+      ]);
+    }
+    const source = map.getSource(HALO_ID);
+    if (source && "setData" in source) {
+      (source as { setData: (d: typeof data) => void }).setData(data);
+      return;
+    }
+    if (!map.isStyleLoaded()) return;
+    map.addSource(HALO_ID, { type: "geojson", data });
+    map.addLayer(
+      {
+        id: `${HALO_ID}-ring`,
+        type: "circle",
+        source: HALO_ID,
+        paint: {
+          "circle-radius": POINT_RADIUS + 8,
+          "circle-color": ring,
+          "circle-opacity": 0.16,
+          "circle-stroke-color": ring,
+          "circle-stroke-width": 2,
+        },
+      },
+      map.getLayer(`${POINT_ID}-dots`) ? `${POINT_ID}-dots` : undefined,
+    );
+  }, [map, epoch, pick]);
 
   /* The tooltip is drawn in the page, so it has to follow the camera. */
   React.useEffect(() => {
@@ -1581,7 +1707,7 @@ function ControlMap({
           // puts the credit. Lifting it by the tray's live height keeps it
           // readable at every size the tray can be dragged to, which is what
           // the licence asks for -- a credit under a panel is not shown.
-          "[&_.maplibregl-ctrl-bottom-right]:!bottom-[var(--tray,0px)] [&_.maplibregl-ctrl-bottom-right]:!right-[var(--sheet,0px)]",
+          "[&_.maplibregl-ctrl-bottom-right]:!bottom-[var(--tray,0px)]",
         )}
         workerUrl={WORKER_URL}
         center={CENTER}
@@ -1622,7 +1748,9 @@ function ControlMap({
               aria-hidden
               className={cn(
                 "bg-card absolute left-1/2 size-[9px] -translate-x-1/2 rotate-45",
-                at.y < 240 ? "-top-[5px] border-t border-l" : "-bottom-[5px] border-r border-b",
+                at.y < 240
+                  ? "-top-[5px] border-t border-l"
+                  : "-bottom-[5px] border-r border-b",
               )}
             />
           </div>
@@ -1637,11 +1765,16 @@ function ControlMap({
        */}
       <MapControls
         // Above the tray, and above the credit line that rides on it.
-        className="absolute right-[calc(var(--sheet,0px)+0.75rem)] bottom-[calc(var(--tray,0px)+2.75rem)] z-10"
+        className="absolute right-4 bottom-[calc(var(--tray,0px)+2.75rem)] z-10"
         onZoomIn={() => map?.zoomIn()}
         onZoomOut={() => map?.zoomOut()}
         basemap={
-          <BasemapSwitcher value={basemap} onValueChange={setBasemap} side="left" align="end" />
+          <BasemapSwitcher
+            value={basemap}
+            onValueChange={setBasemap}
+            side="left"
+            align="end"
+          />
         }
       />
     </>
@@ -1652,12 +1785,56 @@ function ControlMap({
  * Rows to dots. A row with nowhere to be drawn is dropped rather than guessed
  * at, so the map can hold fewer marks than the table holds rows.
  */
-function pointsOf(rows: Row[], fallback: Dataset | null): CategoryPoint[] {
+/**
+ * The key a dot is coloured by: its layer, or a value within it.
+ *
+ * Prefixed with the dataset because two layers can be coloured by columns that
+ * share a value -- Voi appears in Reported devices and in Vehicles -- and the
+ * map draws all four at once off one style map. Without the prefix the second
+ * layer would silently repaint the first.
+ */
+const markKey = (dataset: string, value: string) => `${dataset}:${value}`;
+
+/**
+ * The layer a mark's category belongs to, whichever shape the category took.
+ *
+ * Every consumer of a category -- the key, the click that finds the row behind
+ * a dot, the panel that is built for one dataset -- wants the LAYER, and only
+ * the key wants the value as well. So the prefix is cut back off in one place
+ * rather than at each of them, and turning the colour on cannot quietly stop a
+ * dot from answering a click.
+ */
+const markStream = (category: string): string => {
+  const cut = category.indexOf(":");
+  return cut < 0 ? category : category.slice(0, cut);
+};
+
+/**
+ * The key to read a colour-by column off a row.
+ *
+ * `keyOf` because the bucketed columns are what anyone means: colouring by
+ * "Open since" means the four ages -- under 6 h, over 24 h -- and not twelve
+ * distinct timestamps, which would be twelve colours and no pattern.
+ */
+const colorByKey = (set: DatasetSpec, column: string | null): string | null =>
+  column ? keyOf(set, column) : null;
+
+function pointsOf(
+  rows: Row[],
+  fallback: Dataset | null,
+  /** The column the layer is coloured by, or null for one colour a layer. */
+  by: string | null,
+): CategoryPoint[] {
   const out: CategoryPoint[] = [];
   for (const row of rows) {
     const position = posOf(row);
-    const category = row._dataset ?? fallback;
-    if (position && category) out.push({ position, category });
+    const dataset = row._dataset ?? fallback;
+    if (!position || !dataset) continue;
+    const value = by ? (row[by] ?? "") : "";
+    out.push({
+      position,
+      category: value ? markKey(dataset, value) : dataset,
+    });
   }
   return out;
 }
@@ -1675,7 +1852,13 @@ function pointsOf(rows: Row[], fallback: Dataset | null): CategoryPoint[] {
  * `fleet-icons` -- redrawn on Lucide's grid from the Vianova Design System 1.1
  * Figma library, the way `regulation-type-icons` did production's shields.
  */
-function VehicleTypeIcon({ type, className }: { type: string; className?: string }) {
+function VehicleTypeIcon({
+  type,
+  className,
+}: {
+  type: string;
+  className?: string;
+}) {
   const size = cn("size-3.5 shrink-0", className);
   if (type === "Bike") return <Bike aria-hidden className={size} />;
   if (type === "Car") return <Car aria-hidden className={size} />;
@@ -1684,7 +1867,13 @@ function VehicleTypeIcon({ type, className }: { type: string; className?: string
 }
 
 /** Where a report came from. */
-function OriginIcon({ origin, className }: { origin: string; className?: string }) {
+function OriginIcon({
+  origin,
+  className,
+}: {
+  origin: string;
+  className?: string;
+}) {
   const size = cn("size-3.5 shrink-0", className);
   if (origin === "Citizen") return <User aria-hidden className={size} />;
   if (origin === "Automatic") return <Cpu aria-hidden className={size} />;
@@ -1706,7 +1895,9 @@ function TimeCell({ value }: { value: string }) {
   return (
     <span className="flex items-baseline gap-1.5">
       <span className="tabular-nums">{age}</span>
-      <span className="text-muted-foreground text-xs tabular-nums">{stamp}</span>
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {stamp}
+      </span>
     </span>
   );
 }
@@ -1740,11 +1931,20 @@ function VehicleRef({ value }: { value: string }) {
  */
 function BatteryCell({ value }: { value: string }) {
   const left = percentOf(value);
-  if (Number.isNaN(left)) return <span className="text-muted-foreground">{value}</span>;
-  const tone = left <= BATTERY_LOW ? "destructive" : left <= BATTERY_FAIR ? "warning" : "success";
+  if (Number.isNaN(left))
+    return <span className="text-muted-foreground">{value}</span>;
+  const tone =
+    left <= BATTERY_LOW
+      ? "destructive"
+      : left <= BATTERY_FAIR
+        ? "warning"
+        : "success";
   return (
     <span className="flex items-center gap-2">
-      <span aria-hidden className="bg-muted h-1.5 w-10 overflow-hidden rounded-full">
+      <span
+        aria-hidden
+        className="bg-muted h-1.5 w-10 overflow-hidden rounded-full"
+      >
         <span
           className={cn("block h-full rounded-full", STATUS_TONE_DOT[tone])}
           style={{ width: `${Math.max(left, 4)}%` }}
@@ -1774,10 +1974,13 @@ function cellOf(dataset: Dataset, column: string, row: Row): React.ReactNode {
   const raw = row[column] ?? "";
   // An empty cell is written as an em dash so the column keeps its shape; it
   // is not a value, so it is not drawn at the weight of one.
-  if (raw === "" || raw === "—") return <span className="text-muted-foreground">—</span>;
+  if (raw === "" || raw === "—")
+    return <span className="text-muted-foreground">—</span>;
 
   if (column === "Status")
-    return <StatusBadge tone={STATUS_TONE[raw] ?? "neutral"}>{raw}</StatusBadge>;
+    return (
+      <StatusBadge tone={STATUS_TONE[raw] ?? "neutral"}>{raw}</StatusBadge>
+    );
   if (TIME_COLUMNS.includes(column)) return <TimeCell value={raw} />;
   if (column === "Vehicle") return <VehicleRef value={raw} />;
   if (column === "Operator") return <OperatorCell name={raw} />;
@@ -1803,14 +2006,19 @@ function cellOf(dataset: Dataset, column: string, row: Row): React.ReactNode {
     if (column === "Type")
       return (
         <span className="flex items-center gap-1.5">
-          <RuleTypeIcon type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"} size="md" />
+          <RuleTypeIcon
+            type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"}
+            size="md"
+          />
           {row.Type}
         </span>
       );
     if (column === "Active")
       return (
         <span className="flex items-center gap-2">
-          <StatusBadge tone={row._on === "In force" ? "success" : "neutral"}>{row._on}</StatusBadge>
+          <StatusBadge tone={row._on === "In force" ? "success" : "neutral"}>
+            {row._on}
+          </StatusBadge>
           <span className="text-muted-foreground text-xs">{row.Active}</span>
         </span>
       );
@@ -1825,6 +2033,172 @@ function cellOf(dataset: Dataset, column: string, row: Row): React.ReactNode {
   return raw;
 }
 
+/**
+ * The columns a table starts without, per dataset.
+ *
+ * Not a shorter `columns` in the data, because the column still exists: it is
+ * in `filters`, the card's "By column" offers it, the Columns menu puts it back
+ * and the CSV carries it. What it is not is worth a ninth of the width while
+ * every case on screen is open -- `Closed on` and `Outcome` are a column of em
+ * dashes until a case closes, and two of those read as a table that has
+ * nothing to say. A default and not a rule: a workspace watching last
+ * quarter's closed cases wants both, and says so in one menu.
+ */
+const HIDDEN_AT_FIRST: Record<Dataset, string[]> = {
+  reports: ["Closed on", "Outcome"],
+  infringements: [],
+  vehicles: [],
+  regulations: [],
+};
+
+/**
+ * The column a dataset cannot hide: its reference.
+ *
+ * Always the first one, which is how every dataset here is written -- a case
+ * number, a vehicle, a rule's name. Hide it and a row stops being a row of
+ * anything; the menu leaves it ticked and unclickable rather than letting the
+ * table be emptied of its own subject.
+ */
+const refColumn = (set: DatasetSpec): string => set.columns[0] ?? "";
+
+/**
+ * Which columns the table draws.
+ *
+ * In the tray's header and not on a column, because it is a statement about
+ * the table and not about any one column: the two filters that ARE about a
+ * column -- narrow it, sort by it -- are already on its head, and a third
+ * item there saying "and also remove me" would read as a filter that empties
+ * itself. It sits beside Export CSV, which is the other thing in this header
+ * that is about the table as a whole.
+ *
+ * Hidden rather than reordered. Order is the dataset's own and carries meaning
+ * -- reference, state, what happened, who, when -- and a workspace where
+ * everyone has dragged the columns somewhere else is a workspace where no two
+ * people can read each other's screen.
+ */
+function ColumnsMenu({
+  set,
+  hidden,
+  onToggle,
+  onReset,
+}: {
+  set: DatasetSpec;
+  hidden: string[];
+  onToggle: (column: string) => void;
+  onReset: () => void;
+}) {
+  const ref = refColumn(set);
+  const dflt = HIDDEN_AT_FIRST[set.id];
+  const changed =
+    hidden.length !== dflt.length ||
+    hidden.some((column) => !dflt.includes(column));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Which columns the table shows"
+            className="pointer-coarse:h-11"
+          >
+            <Columns3 data-icon="inline-start" />
+            Columns
+            {hidden.length > 0 ? (
+              /* How many are put away, so a table missing a column says so in
+                 the header rather than only in the menu nobody has opened. */
+              <span className="text-muted-foreground tabular-nums">
+                {set.columns.length - hidden.length}/{set.columns.length}
+              </span>
+            ) : null}
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuGroup>
+          {set.columns.map((column) => (
+            <DropdownMenuCheckboxItem
+              key={column}
+              checked={!hidden.includes(column)}
+              disabled={column === ref}
+              onCheckedChange={() => onToggle(column)}
+            >
+              {column}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!changed} onClick={onReset}>
+          Reset
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * How much of the table's width a column asks for, relative to its siblings.
+ *
+ * The table is far wider than its contents: seven columns of short strings in
+ * a tray that runs the width of the window. Something has to take the
+ * leftover. Sizing every column to its contents and parking the slack in one
+ * empty cell at the right kept the columns tight, but left the table reading
+ * as a block of text pushed into the left third with half a screen of nothing
+ * after it. Sharing it out instead gives each column room in proportion to
+ * what it holds: a date needs more than a one-word origin, and a reason needs
+ * more than either.
+ *
+ * These are shares, not pixels, so they hold at any tray width and at any
+ * number of visible columns -- the Columns menu can hide four of them and the
+ * rest simply divide what is left.
+ */
+const COLUMN_SHARE: Record<string, number> = {
+  "Case #": 8,
+  Status: 11,
+  Reason: 14,
+  Operator: 10,
+  Vehicle: 11,
+  Origin: 9,
+  "Open since": 13,
+  "Closed on": 13,
+  Outcome: 13,
+  "Vehicle type": 11,
+  Regulation: 14,
+  "Last event": 13,
+  State: 11,
+  Reported: 13,
+  Battery: 9,
+  Type: 12,
+  Zone: 13,
+  "Applies to": 12,
+  Active: 10,
+  "Breaching now": 11,
+};
+
+/** A column nobody sized gets a middling share rather than nothing. */
+const shareOf = (column: string): number => COLUMN_SHARE[column] ?? 11;
+
+/**
+ * How tight the table is drawn, by how much height it was given.
+ *
+ * Three steps and not a continuous scale: a row that changed height with
+ * every pixel of a drag would be unreadable while the drag was happening,
+ * and the eye cannot use a 1px difference anyway. The steps are set where a
+ * row would otherwise be lost -- each one buys back about two rows.
+ */
+const DENSITY = {
+  comfortable: "[&_td]:py-1.5 [&_th]:h-9",
+  compact: "[&_td]:py-1 [&_th]:h-8",
+  dense: "text-[13px] [&_td]:py-0.5 [&_th]:h-7",
+} as const;
+
+const densityFor = (room: number | undefined): keyof typeof DENSITY =>
+  room === undefined || room >= 340
+    ? "comfortable"
+    : room >= 220
+      ? "compact"
+      : "dense";
+
 function Rows({
   dataset,
   /** The rows to list. The caller owns them, because a view narrows them. */
@@ -1834,57 +2208,115 @@ function Rows({
   view = NO_VIEW,
   onFilter,
   onSort,
+  onOpen,
+  hidden = [],
+  highlight,
+  room,
 }: {
   dataset: Dataset;
   rows: Row[];
   headerFilters: boolean;
+  /** Columns the table is not drawing right now. The Columns menu owns this. */
+  hidden?: string[];
+  /** The row a dot on the map stands for. It is lit and the rest go quiet. */
+  highlight?: Row | null;
   view?: View;
   onFilter?: (column: string, next: string[]) => void;
   onSort?: (column: string, dir: SortDirection) => void;
+  /** Open this row's panel. The row itself is the control; see below. */
+  onOpen?: (row: Row) => void;
+  /** Height the table has to fill, in px, or undefined to stay comfortable. */
+  room?: number;
 }) {
   const set = DATASETS.find((d) => d.id === dataset)!;
+  const columns = set.columns.filter((column) => !hidden.includes(column));
+  /*
+   * Only once the row is actually in this table. A dot in a layer the table
+   * is not holding would otherwise fade all twelve rows and light none, which
+   * reads as the table having broken rather than as the click having missed.
+   */
+  const marked = highlight && rows.includes(highlight) ? highlight : null;
+  const lit = React.useRef<HTMLTableRowElement | null>(null);
+  React.useEffect(() => {
+    // `nearest`, so a row already on screen does not jump the scroll to put
+    // itself in the middle.
+    if (marked) lit.current?.scrollIntoView({ block: "nearest" });
+  }, [marked]);
+  /* Shares into percentages, over whatever columns are actually drawn. */
+  const shares = columns.reduce((sum, column) => sum + shareOf(column), 0);
   return (
-    <Table>
-      <TableHeader className="bg-card sticky top-0 z-10">
+    /*
+     * Denser than the DS's own table, on purpose: this one is read by the
+     * screenful, twelve rows at a time under a map that wants the rest of the
+     * window. 6px of padding instead of 8 is four more rows on screen at the
+     * same tray height, which is four more cases seen without a scroll --
+     * and the row is still 32px, above the 24px a pointer needs.
+     *
+     * Denser still as the tray is dragged down. A short tray is a user asking
+     * for the map back, not for fewer cases: tightening the rows keeps six on
+     * screen in a tray that would otherwise hold three.
+     */
+    <Table
+      /*
+       * The DS's Table brings its own scroll container. Wrapping it in a
+       * second one left two scrollports nested: the outer took the drag and
+       * carried the inner -- sticky header and all -- up out of sight, so the
+       * head slid under the top edge instead of pinning to it. Giving this
+       * one the height makes it the only one that scrolls.
+       */
+      containerClassName="h-full"
+      className={cn("[&_td]:px-3 [&_th]:px-3", DENSITY[densityFor(room)])}
+    >
+      {/*
+       * Sticky on the cells rather than on the row: `position: sticky` on a
+       * `thead` is the newer of the two and the one browsers disagree about,
+       * while a sticky `th` has pinned table heads for years.
+       */}
+      <TableHeader className="[&_th]:bg-card [&_th]:sticky [&_th]:top-0 [&_th]:z-10">
         <TableRow>
-          {set.columns.map((column) => {
+          {columns.map((column) => {
             const filterable = headerFilters && set.filters.includes(column);
             const sortable = headerFilters && TIME_COLUMNS.includes(column);
+            const width = { width: `${(shareOf(column) / shares) * 100}%` };
+            if (!filterable && !sortable)
+              return (
+                <TableHead key={column} style={width}>
+                  {column}
+                </TableHead>
+              );
             return (
-              <TableHead
+              <ColumnHeadFilter
                 key={column}
-                aria-sort={
-                  view.sort?.column === column
-                    ? view.sort.dir === "asc"
-                      ? "ascending"
-                      : "descending"
-                    : "none"
+                style={width}
+                label={column}
+                options={
+                  filterable
+                    ? optionsOf(set.rows, keyOf(set, column)).map((value) => ({
+                        value,
+                        label: value,
+                        mark:
+                          column === "Operator" ? operatorMark(value) : undefined,
+                      }))
+                    : []
                 }
-              >
-                {filterable || sortable ? (
-                  <HeadFilter
-                    label={column}
-                    options={filterable ? optionsOf(set.rows, keyOf(set, column)) : []}
-                    chosen={view.filters[column] ?? []}
-                    mark={column === "Operator" ? operatorMark : undefined}
-                    onChange={onFilter ? (next) => onFilter(column, next) : undefined}
-                    sort={view.sort?.column === column ? view.sort.dir : undefined}
-                    onSort={onSort ? (dir) => onSort(column, dir) : undefined}
-                  />
-                ) : (
-                  column
-                )}
-              </TableHead>
+                value={view.filters[column] ?? []}
+                onValueChange={
+                  onFilter ? (next) => onFilter(column, next) : undefined
+                }
+                direction={
+                  view.sort?.column === column ? view.sort.dir : undefined
+                }
+                onSort={onSort ? (dir) => onSort(column, dir) : undefined}
+              />
             );
           })}
-          <TableHead className="text-right">Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.length === 0 ? (
           <TableRow>
             <TableCell
-              colSpan={set.columns.length + 1}
+              colSpan={columns.length}
               className="text-muted-foreground h-24 text-center"
             >
               No {set.label.toLowerCase()} match these filters.
@@ -1892,25 +2324,60 @@ function Rows({
           </TableRow>
         ) : null}
         {rows.map((row, i) => (
-          <TableRow key={i}>
-            {set.columns.map((column) => (
+          /*
+           * The row IS the control, which is what took the Actions column
+           * away: twelve rows carrying one ghost button that says "Open" is a
+           * ninth of the table spent repeating the one thing a row already
+           * means. Keyboard reach is kept by hand rather than lost with it --
+           * a `tr` cannot be a button, so it is given the row's own role and
+           * answers Enter and Space the way the button it replaced did.
+           */
+          <TableRow
+            key={i}
+            ref={row === marked ? lit : undefined}
+            data-marked={row === marked ? "on" : undefined}
+            tabIndex={onOpen ? 0 : undefined}
+            onClick={onOpen ? () => onOpen(row) : undefined}
+            onKeyDown={
+              onOpen
+                ? (event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    onOpen(row);
+                  }
+                : undefined
+            }
+            className={cn(
+              onOpen &&
+                "focus-visible:ring-ring cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:-outline-offset-2",
+              /*
+               * Lit rather than scrolled-to-and-left-alone, and the others
+               * faded rather than hidden: the point of clicking a dot is to
+               * find out WHICH of the twelve it was, and a table that only
+               * scrolled would leave you reading addresses to work it out.
+               * The faded ones stay legible, because they are still the
+               * answer to "and what is around it".
+               */
+              marked &&
+                (row === marked
+                  ? "bg-primary/15 hover:bg-primary/15"
+                  : "opacity-35"),
+            )}
+          >
+            {columns.map((column) => (
               <TableCell
                 key={column}
                 className={cn(
                   "whitespace-nowrap",
                   // The reference columns only. Vehicle is mono inside its own
                   // cell, which is also where it is shortened.
-                  (column === "Case #" || column === "Reported") && "font-mono text-xs",
+                  (column === "Case #" || column === "Reported") &&
+                    "font-mono text-xs",
                 )}
               >
                 {cellOf(dataset, column, row)}
               </TableCell>
             ))}
-            <TableCell className="text-right">
-              <Button variant="ghost" size="sm" className="lg:pointer-coarse:h-11">
-                Open
-              </Button>
-            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -2075,14 +2542,22 @@ function sceneRandom(lng: number, lat: number): () => number {
  */
 function fakeStreetView(lng: number, lat: number): string {
   const rand = sceneRandom(lng, lat);
-  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+  const pick = <T,>(list: readonly T[]): T =>
+    list[Math.floor(rand() * list.length)]!;
 
   const HORIZON = 68;
-  const WALLS = ["#8d9496", "#a2a7a3", "#7c8285", "#b3b0a7", "#96918a", "#9fa6a8"] as const;
+  const WALLS = [
+    "#8d9496",
+    "#a2a7a3",
+    "#7c8285",
+    "#b3b0a7",
+    "#96918a",
+    "#9fa6a8",
+  ] as const;
 
   let shapes = "";
   // A skyline, walked left to right so the facades touch rather than overlap.
-  for (let x = -12; x < 332; ) {
+  for (let x = -12; x < 332;) {
     const w = 24 + Math.round(rand() * 34);
     const h = 22 + Math.round(rand() * 32);
     const y = HORIZON - h;
@@ -2196,7 +2671,10 @@ function StreetView({
   return (
     <div
       ref={setBox}
-      className={cn("bg-muted relative shrink-0 overflow-hidden rounded-md border", className)}
+      className={cn(
+        "bg-muted relative shrink-0 overflow-hidden rounded-md border",
+        className,
+      )}
       style={{ height }}
     >
       {!near ? null : live ? (
@@ -2220,7 +2698,9 @@ function StreetView({
           {/* In the DOM rather than in the SVG, because `slice` crops the
               sides and would eat the last letters of it. Where Google's own
               attribution sits, so it reads as chrome rather than as content. */}
-          <span className="absolute top-1 right-1 rounded bg-black/55 px-1.5 py-[3px] text-[10px] leading-none font-medium text-white">
+          {/* Left of the frame's own close button and photo counter, both of
+              which own the top-right corner. */}
+          <span className="absolute top-2 right-11 rounded bg-black/55 px-1.5 py-[3px] text-[10px] leading-none font-medium text-white">
             Sample view
           </span>
         </>
@@ -2256,6 +2736,8 @@ function CaseFrame({
   rounded,
   controls,
   className,
+  source,
+  onSourceChange,
   children,
 }: {
   row: Row;
@@ -2263,20 +2745,30 @@ function CaseFrame({
   rounded?: "top" | "all";
   controls?: boolean;
   className?: string;
+  source?: "photo" | "street";
+  onSourceChange?: (source: "photo" | "street") => void;
   children?: React.ReactNode;
 }) {
   const at = posOf(row);
   const label = row["Case #"] ?? row.Vehicle ?? row.Regulation;
+  /* Only a report was "reported": an infringement and a vehicle both carry a
+     photograph now, and neither has a citizen behind it. */
+  const photoAlt = row["Case #"]
+    ? undefined
+    : `Photograph of the ${(row["Vehicle type"] ?? "vehicle").toLowerCase()} on site`;
   return (
     <CaseImage
       photos={photosOf(row)}
       street={at ? <StreetView at={at} label={label} height={160} /> : null}
       label={label}
+      photoAlt={photoAlt}
       height={height}
       rounded={rounded}
       controls={controls}
       mapsHref={panoHref(at)}
       className={className}
+      source={source}
+      onSourceChange={onSourceChange}
     >
       {children}
     </CaseImage>
@@ -2316,55 +2808,103 @@ function Scrim({ className }: { className?: string }) {
  * and keeps the plain card it always had. Giving it a grey rectangle to be
  * premium over would be worse than letting the two shapes differ.
  */
-function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
+/**
+ * Below this much room a card drops what it can spare, in the order it can
+ * spare it: the Open button first, since the card itself opens on a click,
+ * then the second line of the headline. What it never drops is the photo,
+ * the status and the name -- those are the card.
+ */
+const CARD_TIGHT = 210;
+
+function RowCard({
+  set,
+  row,
+  marked = false,
+  room,
+}: {
+  set: DatasetSpec;
+  row: Row;
+  /** The one a dot on the map stands for. */
+  marked?: boolean;
+  /** Height the card has to fill, in px. */
+  room?: number;
+}) {
+  const tight = (room ?? 999) < CARD_TIGHT;
   const face = CARD_FACE[set.id];
   const age = face.when ? (row[face.when] ?? "").split(" · ")[1] : undefined;
   const at = posOf(row);
   const hasImage = photosOf(row).length > 0 || Boolean(at);
 
   if (hasImage) {
-    const ref = face.ref === "Vehicle" ? (row.Vehicle ?? "").split("-")[0] : row[face.ref];
+    const ref =
+      face.ref === "Vehicle"
+        ? (row.Vehicle ?? "").split("-")[0]
+        : row[face.ref];
     const headline =
       set.id === "regulations"
         ? (row.Regulation ?? "")
         : (row[face.headline] ?? "");
     return (
-      <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border shadow-sm">
-        <CaseFrame row={row} height="fill" rounded="all" controls={false} className="absolute inset-0">
+      <article
+        className={cn(
+          "group relative flex h-full flex-col overflow-hidden rounded-xl",
+          marked && "ring-primary-ink ring-2 ring-offset-1 ring-offset-card",
+        )}
+      >
+        <CaseFrame
+          row={row}
+          height="fill"
+          rounded="all"
+          controls={false}
+          className="absolute inset-0"
+        >
           <Scrim className="h-3/5" />
         </CaseFrame>
 
         {/* Everything from here floats. White regardless of the theme, because
             what is behind it is a photograph in both. */}
         <div className="relative flex h-full flex-col p-3 text-white">
-          <header className="flex items-center gap-2">
+          {/* No age up here: the photo counter owns the top-right corner on an
+              image card, and the age is already on the line under the
+              headline. Two of them, overlapping, was the first draft. */}
+          <header className="flex items-center gap-2 pr-10">
             <Mark layer={set.id} className="drop-shadow" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs drop-shadow">{ref}</span>
-            {age ? (
-              <span className="shrink-0 text-xs tabular-nums text-white/85 drop-shadow">{age}</span>
-            ) : null}
+            <span className="min-w-0 flex-1 truncate font-mono text-xs drop-shadow">
+              {ref}
+            </span>
           </header>
 
-          <div className="mt-auto flex flex-col gap-1.5">
+          <div className={cn("mt-auto flex flex-col", tight ? "gap-1" : "gap-1.5")}>
             {/* The badge keeps its real tone: the status is the one thing on
                 the card a translucent pill would throw away. */}
             <div className="min-w-0">{cellOf(set.id, face.badge, row)}</div>
 
-            <p className="line-clamp-2 min-h-[2lh] text-sm leading-snug font-semibold drop-shadow">
+            <p
+              className={cn(
+                "text-sm leading-snug font-semibold drop-shadow",
+                tight ? "line-clamp-1" : "line-clamp-2 min-h-[2lh]",
+              )}
+            >
               {headline}
             </p>
             <p className="truncate text-xs text-white/85 drop-shadow">
-              {[face.who ? row[face.who] : null, row[face.facts[0] ?? ""] , age]
+              {[
+                said(face.who ? row[face.who] : ""),
+                said(row[face.facts[0] ?? ""]),
+                said(age),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
 
-            <Button
-              size="sm"
-              className="mt-1 w-full rounded-full bg-white text-neutral-900 hover:bg-white/90 pointer-coarse:h-11"
-            >
-              Open {set.singular.toLowerCase()}
-            </Button>
+            {tight ? null : (
+              <Button
+                size="sm"
+                className="pointer-coarse:h-11 mt-1 w-full rounded-full bg-white text-neutral-900 hover:bg-white/90"
+              >
+                Open {set.singular.toLowerCase()}
+              </Button>
+            )}
           </div>
         </div>
       </article>
@@ -2375,7 +2915,10 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
     <article className="bg-card flex h-full flex-col gap-2 rounded-xl border p-3 shadow-sm">
       <header className="flex items-center gap-2">
         {set.id === "regulations" ? (
-          <RuleTypeIcon type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"} size="sm" />
+          <RuleTypeIcon
+            type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"}
+            size="sm"
+          />
         ) : (
           <Mark layer={set.id} />
         )}
@@ -2385,12 +2928,20 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
             face.refIsId ? "font-mono text-xs" : "text-xs font-medium",
           )}
         >
-          {face.ref === "Vehicle" ? <VehicleRef value={row.Vehicle ?? ""} /> : row[face.ref]}
+          {face.ref === "Vehicle" ? (
+            <VehicleRef value={row.Vehicle ?? ""} />
+          ) : (
+            row[face.ref]
+          )}
         </span>
         {/* The age alone up here. The timestamp is in the cell below and on
             the row in the table; what a card at the front of a queue is for
             is "how long has this been going on". */}
-        {age ? <span className="text-muted-foreground text-xs tabular-nums">{age}</span> : null}
+        {age ? (
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {age}
+          </span>
+        ) : null}
       </header>
 
       {/* Where it is, under what it is. A regulation is an area rather than a
@@ -2405,7 +2956,9 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
         {/* A regulation's name ends in the zone it covers ("... -- Ixelles"),
             which the top line already is. Say the place once. */}
         {set.id === "regulations"
-          ? (row.Regulation ?? "").replace(`\u2014 ${row.Zone ?? ""}`, "").replace(/[\s\u2014]+$/, "")
+          ? (row.Regulation ?? "")
+              .replace(`\u2014 ${row.Zone ?? ""}`, "")
+              .replace(/[\s\u2014]+$/, "")
           : cellOf(set.id, face.headline, row)}
       </div>
 
@@ -2417,9 +2970,14 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
           here to line a column up with. */}
       <dl className="mt-1 space-y-1 text-xs">
         {face.facts.map((column) => (
-          <div key={column} className="flex items-baseline justify-between gap-2">
+          <div
+            key={column}
+            className="flex items-baseline justify-between gap-2"
+          >
             <dt className="text-muted-foreground shrink-0">{column}</dt>
-            <dd className="line-clamp-2 min-w-0 text-right">{cellOf(set.id, column, row)}</dd>
+            <dd className="line-clamp-2 min-w-0 text-right">
+              {cellOf(set.id, column, row)}
+            </dd>
           </div>
         ))}
       </dl>
@@ -2428,7 +2986,11 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
         <span className="min-w-0 flex-1 truncate">
           {face.who ? cellOf(set.id, face.who, row) : null}
         </span>
-        <Button variant="ghost" size="sm" className="lg:pointer-coarse:h-11 -my-1 h-7 text-xs">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="lg:pointer-coarse:h-11 -my-1 h-7 text-xs"
+        >
           Open
         </Button>
       </footer>
@@ -2450,7 +3012,31 @@ function RowCard({ set, row }: { set: DatasetSpec; row: Row }) {
  * behave as they do everywhere else; its arrows are pulled inside the tray,
  * since there is no margin out there to hang them in.
  */
-function RowCarousel({ set, rows }: { set: DatasetSpec; rows: Row[] }) {
+function RowCarousel({
+  set,
+  rows,
+  highlight,
+  room,
+}: {
+  set: DatasetSpec;
+  rows: Row[];
+  highlight?: Row | null;
+  /** Height the strip has to fill, in px. */
+  room?: number;
+}) {
+  const marked = highlight && rows.includes(highlight) ? highlight : null;
+  const tight = (room ?? 999) < CARD_TIGHT;
+  const [api, setApi] = React.useState<CarouselApi | null>(null);
+  const at = marked ? rows.indexOf(marked) : -1;
+  React.useEffect(() => {
+    /*
+     * Told, not scrolled. Embla moves the strip with a transform on a
+     * container that does not scroll, so the browser's own scrollIntoView has
+     * nothing to act on -- which is why a dot used to light a card that
+     * stayed four cards off the edge.
+     */
+    if (api && at >= 0) api.scrollTo(at);
+  }, [api, at]);
   if (rows.length === 0)
     return (
       <div className="text-muted-foreground flex h-full items-center justify-center p-4 text-center text-sm">
@@ -2468,13 +3054,33 @@ function RowCarousel({ set, rows }: { set: DatasetSpec; rows: Row[] }) {
        * because past about 260px a card with four lines on it is a poster:
        * the height a table would spend on six more rows, a card cannot use.
        */
-      className="relative h-full px-4 py-3 [&_[data-slot=carousel-content]]:h-full"
+      setApi={setApi}
+      className={cn(
+        "relative h-full px-4 [&_[data-slot=carousel-content]]:h-full",
+        tight ? "py-2" : "py-3",
+      )}
       aria-label={`${set.label}, newest first`}
     >
       <CarouselContent className="-ml-3 h-full items-stretch">
         {rows.map((row, i) => (
-          <CarouselItem key={i} className="basis-56 pl-3 sm:basis-60">
-            <RowCard set={set} row={row} />
+          <CarouselItem
+            key={i}
+            /*
+             * No fade on the others, unlike the table. A row is text on the
+             * tray's own surface, so fading it dims the text; a card IS a
+             * surface, and fading one turns it into a window onto the map
+             * behind it -- five smeared photographs and a ring. The ring on
+             * the one that matched, and the strip scrolling to it, say the
+             * same thing without taking the band apart.
+             */
+            className="basis-56 pl-3 sm:basis-60"
+          >
+            <RowCard
+              set={set}
+              row={row}
+              marked={row === marked}
+              room={room}
+            />
           </CarouselItem>
         ))}
       </CarouselContent>
@@ -2498,46 +3104,89 @@ function RowCarousel({ set, rows }: { set: DatasetSpec; rows: Row[] }) {
  * between them say the whole of it, and anything invented on top would be a
  * fourth version of a history the table and the card already tell twice.
  */
+/** A dataset's "—" for an empty cell, which is not a value worth printing. */
+const said = (value: string | undefined): string =>
+  value && value !== "—" ? value : "";
+
+/** The date out of a "Dec 4, 12:40 · 3 d" cell, without the age after it. */
+const stamp = (value: string | undefined): string =>
+  said(value).split(" · ")[0] ?? "";
+
 function storyOf(row: Row): { when: string; what: string; done?: boolean }[] {
-  const opened = (row["Open since"] ?? row["Last event"] ?? "").split(" · ")[0] ?? "";
-  const closed = row["Closed on"] ?? "—";
+  const opened = stamp(row["Open since"]) || stamp(row["Last event"]);
+  const closed = stamp(row["Closed on"]);
   const operator = row.Operator || "the operator";
   const story: { when: string; what: string; done?: boolean }[] = [];
 
-  if (opened) {
-    story.push({
-      when: opened,
-      what:
-        row.Origin === "Citizen"
-          ? "Reported by a citizen, with photos"
-          : row.Origin === "Automatic"
-            ? "Raised automatically from telemetry"
-            : "Reported by an officer",
-    });
-    story.push({ when: opened, what: `E-mail to ${operator} with the link to this case` });
+  /*
+   * A closed case carries only its closing time: `Open since` goes to "—" the
+   * moment it is resolved, and `_at` becomes the close. So the earlier moments
+   * are printed without a timestamp rather than with an invented one -- an
+   * empty column is honest, and "—" in a date column reads as a bug.
+   */
+  story.push({
+    when: opened,
+    what:
+      row.Origin === "Citizen"
+        ? "Reported by a citizen, with photos"
+        : row.Origin === "Automatic"
+          ? "Raised automatically from telemetry"
+          : "Reported by an officer",
+  });
+  story.push({
+    when: opened,
+    what: `E-mail to ${operator} with the link to this case`,
+  });
+  if (
+    row.Status === "Seen" ||
+    row.Status === "Resolved" ||
+    row.Status === "Rejected"
+  ) {
+    story.push({ when: "", what: `${operator} opened the case` });
   }
-  if (row.Status === "Seen" || row.Status === "Resolved" || row.Status === "Rejected") {
-    story.push({ when: "since", what: `${operator} opened the case` });
-  }
-  if (closed && closed !== "—") {
+  if (closed) {
     story.push({
-      when: closed.split(" · ")[0] ?? closed,
-      what: row.Outcome && row.Outcome !== "—" ? row.Outcome : "Closed",
+      when: closed,
+      what: said(row.Outcome) || "Closed",
       done: true,
     });
   }
   return story;
 }
 
+/**
+ * A distance, in the unit a reader would use for it.
+ *
+ * Under a kilometre it is metres, because "41 m from the nearest parking" is a
+ * walk somebody can picture. Over it, "1.1 km" -- the first version printed
+ * "1130 m", which is both harder to read and falsely precise about a figure
+ * measured to the corner of a polygon.
+ */
+function farLabel(metres: number): string {
+  /* Standing in one: the "Inside <zone>" line above has already said so, and
+     "0 m from the nearest parking" under it read as a bug. */
+  if (metres < 1) return "";
+  if (metres < 1000) return `${Math.round(metres)} m from the nearest parking`;
+  return `${(metres / 1000).toFixed(1)} km from the nearest parking`;
+}
+
 /** One moment in the panel's history. */
-function Moment({ when, what, done }: { when: string; what: string; done?: boolean }) {
+function Moment({
+  when,
+  what,
+  done,
+}: {
+  when: string;
+  what: string;
+  done?: boolean;
+}) {
   return (
-    <li className="relative flex gap-3 pb-3 last:pb-0">
+    <li className="group relative flex gap-2.5 pb-3 last:pb-0">
       {/* The rail is drawn by the item rather than by the list so the last one
-          can stop it, instead of a line running into the padding below. */}
+          can stop it, instead of a line running on into the actions below. */}
       <span
         aria-hidden
-        className="bg-border absolute top-3.5 bottom-0 left-[3.5px] w-px last:hidden"
+        className="bg-border absolute top-3.5 bottom-0 left-[3.5px] w-px group-last:hidden"
       />
       <span
         aria-hidden
@@ -2546,14 +3195,24 @@ function Moment({ when, what, done }: { when: string; what: string; done?: boole
           done ? "bg-primary" : "bg-muted-foreground/50",
         )}
       />
-      <span className="text-muted-foreground w-16 shrink-0 text-xs tabular-nums">{when}</span>
+      {/* Wide enough for "Dec 4, 12:40" on one line: at w-16 every date in the
+          set wrapped, which turned a four-line history into eight. */}
+      <span className="text-muted-foreground w-[5.25rem] shrink-0 text-[11px] tabular-nums">
+        {when}
+      </span>
       <span className="min-w-0 flex-1 text-xs">{what}</span>
     </li>
   );
 }
 
 /** A label-and-value line, which is most of what a panel is. */
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
       <dt className="text-muted-foreground shrink-0 text-xs">{label}</dt>
@@ -2585,9 +3244,41 @@ function PickPanel({
 }) {
   const set = DATASETS.find((d) => d.id === dataset) ?? DATASETS[0]!;
   const at = posOf(row);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const context = React.useMemo(() => zoneContextAt(at), [at?.[0], at?.[1]]);
   const story = dataset === "regulations" ? [] : storyOf(row);
   const ref = row["Case #"] ?? row.Vehicle ?? row.Regulation ?? "";
+  const face = CARD_FACE[dataset];
+
+  /*
+   * Which source the frame is showing, held here rather than in the frame
+   * because the headline has to move out of its way. In Street View, Google's
+   * attribution and the "shows the place, not the vehicle" line own the foot of
+   * the image -- so the chip and the title come off the photograph and sit on
+   * the card surface instead, for that state only.
+   */
+  const [source, setSource] = React.useState<"photo" | "street">("photo");
+  const onPhoto = source === "photo" && photosOf(row).length > 0;
+
+  const title = (
+    <>
+      <p className="text-sm leading-snug font-semibold">
+        {row[face.headline] ?? ""}
+      </p>
+      <p className="truncate text-[11px]">
+        {[
+          said(row.Operator),
+          ref === row.Vehicle ? "" : ((row.Vehicle ?? "").split("-")[0] ?? ""),
+          said(row.Origin),
+          stamp(row["Open since"]) ||
+            stamp(row["Closed on"]) ||
+            stamp(row["Last event"]),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </>
+  );
 
   const header = (
     <Button
@@ -2607,7 +3298,7 @@ function PickPanel({
       <aside
         data-slot="control-pick-panel"
         aria-label={`${set.singular} ${ref}`}
-        className="bg-card absolute top-3 right-3 z-10 flex w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
+        className="bg-card absolute top-17 right-4 z-20 flex w-[21rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
       >
         <Button
           variant="ghost"
@@ -2619,9 +3310,14 @@ function PickPanel({
           <X />
         </Button>
         <header className="flex items-start gap-3 p-3 pr-12">
-          <RuleTypeIcon type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"} size="sm" />
+          <RuleTypeIcon
+            type={RULE_TYPE_KEY[row.Type ?? ""] ?? "no_parking"}
+            size="sm"
+          />
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold">{row.Zone ?? ref}</h2>
+            <h2 className="truncate text-sm font-semibold">
+              {row.Zone ?? ref}
+            </h2>
             <p className="text-muted-foreground truncate text-xs">
               {row.Type} · {row["Applies to"]}
             </p>
@@ -2629,7 +3325,9 @@ function PickPanel({
         </header>
         <dl className="divide-border divide-y border-t px-3">
           <Fact label="Active">{row.Active}</Fact>
-          <Fact label="Breaching now">{cellOf("regulations", "Breaching now", row)}</Fact>
+          <Fact label="Breaching now">
+            {cellOf("regulations", "Breaching now", row)}
+          </Fact>
         </dl>
         <div className="flex flex-col gap-2 p-3">
           <Button className="w-full pointer-coarse:h-11">
@@ -2653,30 +3351,46 @@ function PickPanel({
     <aside
       data-slot="control-pick-panel"
       aria-label={`${set.singular} ${ref}`}
-      className="bg-card absolute top-3 right-3 z-10 flex max-h-[calc(100%-1.5rem)] w-[21.25rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
-      style={{ maxHeight: "calc(100% - var(--tray, 0px) - 1.5rem)" }}
+      className="bg-card absolute top-17 right-4 z-20 flex max-h-[calc(100dvh-var(--tray,0px)-195px)] w-[21rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
     >
       <div className="relative shrink-0">
         {header}
-        <CaseFrame row={row} height={200}>
-          <Scrim className="h-[65%]" />
-          {/* The text floats on the photograph: Q3 option B, the Airbnb
-              treatment, chosen knowing it buries the foot of the picture. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3 text-white">
-            <div className="pointer-events-auto min-w-0 self-start">
-              {cellOf(dataset, CARD_FACE[dataset].badge, row)}
-            </div>
-            <p className="mt-1 text-sm leading-snug font-semibold drop-shadow">
-              {row[CARD_FACE[dataset].headline] ?? ""}
-            </p>
-            <p className="truncate text-[11px] text-white/85 drop-shadow">
-              {[row.Operator, ref === row.Vehicle ? undefined : (row.Vehicle ?? "").split("-")[0], row.Origin, (row["Open since"] ?? row["Last event"] ?? "").split(" · ")[0]]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
+        <CaseFrame
+          row={row}
+          height={200}
+          source={source}
+          onSourceChange={setSource}
+        >
+          {onPhoto ? (
+            <>
+              <Scrim className="h-[65%]" />
+              {/* The text floats on the photograph: Q3 option B, the Airbnb
+                  treatment, chosen knowing it buries the foot of the picture. */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 p-3 text-white [&_p]:drop-shadow">
+                <div className="pointer-events-auto min-w-0 self-start">
+                  {cellOf(dataset, face.badge, row)}
+                </div>
+                <div className="mt-1 flex flex-col gap-0.5 [&_p:last-child]:text-white/85">
+                  {title}
+                </div>
+              </div>
+            </>
+          ) : null}
         </CaseFrame>
       </div>
+
+      {/* Street View owns the foot of its own frame, so in that state the chip
+          and the title sit here instead. */}
+      {!onPhoto ? (
+        <div className="flex shrink-0 flex-col gap-1 border-b px-3 py-2.5">
+          <div className="min-w-0 self-start">
+            {cellOf(dataset, face.badge, row)}
+          </div>
+          <div className="mt-0.5 flex flex-col gap-0.5 [&_p:last-child]:text-muted-foreground">
+            {title}
+          </div>
+        </div>
+      ) : null}
 
       {/* The only scrolling region, so the image and the actions stay put. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3">
@@ -2694,19 +3408,25 @@ function PickPanel({
         {/* Where it sits against the rules -- computed from the same geometry
             the map draws, not written down beside it. */}
         {at ? (
-          <section aria-label="Where it is" className="bg-muted/40 mt-3 rounded-lg border p-2.5">
+          <section
+            aria-label="Where it is"
+            className="bg-muted/40 mt-3 rounded-lg border p-2.5"
+          >
             <p className="text-xs">
               {context.inside.length > 0 ? (
                 <>
-                  Inside <span className="font-medium">{context.inside.join(", ")}</span>
+                  Inside{" "}
+                  <span className="font-medium">
+                    {context.inside.join(", ")}
+                  </span>
                 </>
               ) : (
                 "Not inside any regulated zone"
               )}
             </p>
-            {context.parking !== null ? (
+            {context.parking !== null && farLabel(context.parking) ? (
               <p className="text-muted-foreground mt-0.5 text-xs">
-                {Math.round(context.parking)} m from the nearest parking
+                {farLabel(context.parking)}
               </p>
             ) : null}
           </section>
@@ -2735,37 +3455,62 @@ function PickPanel({
 }
 
 /** The bar's height, and the tray's when it is shut, in px. */
-const BAR = 56;
-const TRAY_SHUT = 68;
+const BAR = 68;
+
 /**
- * The gutter the floating panels sit in, in px, matching their `left-3` and
- * `right-3`. The tray reads it twice: once as its own bottom offset, and once
+ * The tray's drag handle: a strip 16px tall, holding a pill.
+ *
+ * The strip is above the bar while the tray is shut and below it once the
+ * rows are up, where the pill straddles their top edge -- a tab growing out
+ * of the thing it drags. It used to live above the bar in both states, and
+ * there it read as an object of its own: the 48px under it are transparent,
+ * so the nearest thing the eye could tie it to was the table, 64px away.
+ */
+const TRAY_GRIP = 16;
+/** The tray's own bar: the one row that is there whether it is open or not. */
+const TRAY_HEAD = 48;
+const TRAY_SHUT = TRAY_GRIP + TRAY_HEAD;
+/**
+ * The gutter the floating panels sit in, in px, matching their `left-4` and
+ * `right-4`, and the bar's own `px-4`: everything that floats on the map is
+ * the same distance from the window's edge. The tray reads it twice: once as
+ * its own bottom offset, and once
  * inside `--tray`, so the map's credit line and zoom stack clear the gap
  * under the tray rather than ending up in it.
  */
-const GUTTER = 12;
+const GUTTER = 16;
 /**
- * The shortest the tray opens to, in px: its header, the filter strip and
- * about four rows.
+ * The shortest the tray opens to, in px: its bar and about four tight rows.
  *
  * A drag is continuous, so letting go six pixels above shut used to leave the
  * table rendered into a six-pixel slot -- technically what the drag asked
  * for, and a state nobody wants to land in. On release anything under this
- * snaps to whichever end is nearer, so the grip has two places it comes to
- * rest and everything above is yours.
+ * snaps shut; anything above it is yours, to the pixel.
  */
-const TRAY_MIN_OPEN = 340;
+const TRAY_MIN_OPEN = 200;
 
-/*
- * What the tray comes to in cards mode: its header and filter strip plus one
- * band of cards. A carousel is one row deep by definition, so there is no
- * second height for it to be dragged to -- a taller tray in cards mode is
- * just empty card behind the band, which is why the grip snaps back here.
+/**
+ * The shortest the tray opens to in cards mode.
+ *
+ * Lower than the table's floor, because a card has further to fall before it
+ * stops being one: at 150px of room it is still a photograph with a status
+ * and a name on it, which is the whole card. Below that it is a letterbox.
  */
-const TRAY_CARDS = 356;
+const TRAY_CARDS_MIN = TRAY_GRIP + TRAY_HEAD + 150;
+
+/**
+ * How tall a card is when the tray first opens in cards mode.
+ *
+ * Said as the room a card gets rather than as a tray height, because that is
+ * the thing being judged. 372 was the old default and it made a poster of
+ * every card: a photograph with four lines on it is finished well before
+ * that, and the height it was spending is map. This is a start, not a limit
+ * -- the band stretches to wherever the grip is dragged.
+ */
+const CARD_ROOM = 210;
 
 /** What one Street View strip, and the gap over it, add to a card. */
-const TRAY_STRIP = 80;
+const TRAY_STRIP = 72;
 
 /* -------------------------------------------------------------------------- */
 /* Views                                                                      */
@@ -2783,7 +3528,8 @@ const TRAY_STRIP = 80;
  */
 type ViewId = string;
 
-const viewId = (dataset: Dataset, slice: string): ViewId => `${dataset}:${slice}`;
+const viewId = (dataset: Dataset, slice: string): ViewId =>
+  `${dataset}:${slice}`;
 
 function viewOf(id: ViewId): { set: DatasetSpec; slice: Slice } {
   const [dataset, sliceId] = id.split(":");
@@ -2791,16 +3537,16 @@ function viewOf(id: ViewId): { set: DatasetSpec; slice: Slice } {
   return { set, slice: set.slices.find((s) => s.id === sliceId)! };
 }
 
-/** Every view there is, in dataset order: the catalogue the dialog offers. */
-const ALL_VIEWS: ViewId[] = DATASETS.flatMap((set) =>
-  set.slices.map((slice) => viewId(set.id, slice.id)),
-);
-
 /**
- * What is on screen when the workspace opens: the urgent slice of each of the
- * four datasets, all drawn, the first one being read.
+ * What is on screen when the workspace opens: all four datasets whole, all
+ * drawn, the first one being read.
+ *
+ * Whole, and not the urgent slice of each: the card is the dataset itself now
+ * -- "Reported devices", not "Open over 24 h" -- and the narrowing it used to
+ * carry in its name is a filter on its face, which you can press and let go.
+ * A named slice was a decision someone else made before you arrived.
  */
-const FIRST_VIEWS: ViewId[] = DATASETS.map((set) => viewId(set.id, set.slices[0]!.id));
+const FIRST_VIEWS: ViewId[] = DATASETS.map((set) => viewId(set.id, "all"));
 
 /** The rows a view holds, narrowed and sorted the way its table is. */
 function rowsOfView(id: ViewId, view: View): Row[] {
@@ -2833,176 +3579,710 @@ function rowsOfView(id: ViewId, view: View): Row[] {
  * separate on purpose -- keeping a view on the map while reading another is
  * the whole reason the tabs went.
  */
-function ViewCard({
-  set,
-  slice,
+/**
+ * One dataset, as a card over the map.
+ *
+ * The card IS the layer now. Its title is the dataset -- "Reported devices",
+ * not "Open over 24 h" -- the eye draws it or takes it off, and the filters
+ * that used to live in a bar above the table sit on its face, where the thing
+ * being filtered is named right above them.
+ *
+ * That is the whole move: picking a dataset and then narrowing it used to be
+ * two steps in two places, and a card called "Open over 24 h" was a decision
+ * someone else had made before you arrived, with no way to let go of it. Now
+ * the narrowing is a button you can press and unpress, and the number under
+ * the title counts whatever the buttons leave.
+ *
+ * The eye and the body stay separate, as they were: keeping a layer on the
+ * map while reading another is the reason the tabs went in the first place.
+ */
+/**
+ * Columns that name a row rather than describe it.
+ *
+ * Filtering by one of these is searching for a single row, which the box
+ * above the map already does -- and it would put a twelve-item list of case
+ * numbers in a menu meant for narrowing.
+ */
+const IDENTIFIERS = ["Case #", "Ref", "Vehicle", "Regulation"];
+
+/**
+ * How a card gives up its filters.
+ *
+ * Three answers to the same question -- where do the filters go when the card
+ * is at rest -- kept as one constant so all three can be seen on the real
+ * thing rather than argued about:
+ *
+ * - `hover`  the card grows downward under the pointer and shuts when it
+ *            leaves. Nearest to "point at the thing and it opens", and the
+ *            filters arrive exactly under the title that named them.
+ * - `panel`  the card never changes size; the filters drop below it as a
+ *            sheet of its own. The row of four stays a steady row, which is
+ *            what you want while comparing them.
+ * - `pin`    hover does nothing but light the chip; the filters open on a
+ *            CLICK and stay open until that card is closed or another opens.
+ *            The only one that behaves identically on a tablet, where there
+ *            is no hover to give.
+ *
+ * In every mode the chip itself opens the card, so a finger is never left
+ * without a way in.
+ */
+const REVEAL: "hover" | "panel" | "pin" = "hover";
+
+/**
+ * How long the pointer has to rest on a card before it opens, in ms.
+ *
+ * The band sits between the user and the map, so every trip to a dot crosses
+ * all four cards. Opening on the first pixel of contact meant cards unfolding
+ * at anyone on their way somewhere else -- the old hover-menu complaint, and
+ * the strongest argument the click-to-pin option had. A beat of rest is the
+ * difference between passing over a card and looking at one.
+ *
+ * It is paid on the way in only. Leaving shuts the card at once, because a
+ * card that lingers after the pointer has gone is a card in the way.
+ */
+const HOVER_IN = 150;
+
+
+/**
+ * The share of a layer its filters leave, as a ring.
+ *
+ * A ring and not a bar because it reads at a glance without a scale beside
+ * it: a full circle is "everything", and a third of one is a third, with no
+ * axis to learn.
+ *
+ * It is a gauge and nothing else. The count is set beside it as text, so the
+ * number is read at a text size rather than at whatever size the ring happens
+ * to be -- which is what lets the ring be small, or be drawn to the height of
+ * the lines it labels.
+ */
+function Donut({
   value,
-  shown,
-  chosen,
-  last,
-  onChoose,
-  onToggleShown,
-  onRemove,
+  total,
+  stroke = 2,
+  className,
 }: {
-  set: DatasetSpec;
-  slice: Slice;
   value: number;
-  /** Drawn on the map. */
-  shown: boolean;
-  /** The one the table is showing. */
-  chosen: boolean;
-  /** The only card left, so it cannot be taken away. */
-  last: boolean;
-  onChoose: () => void;
-  onToggleShown: () => void;
-  onRemove: () => void;
+  total: number;
+  /**
+   * In viewBox units, so it scales with the rendered size: 2 draws 2px on a
+   * 40px ring and 1.1px on a 22px one.
+   */
+  stroke?: number;
+  /** Sizes the ring. A box taller than it is wide still draws a circle. */
+  className?: string;
 }) {
-  const delta = value - slice.previous;
-  const Arrow = delta > 0 ? ArrowUpRight : delta < 0 ? ArrowDownRight : ArrowRight;
-  // Sentiment is stated by the slice, never read off the sign: four fewer
-  // overdue cases is good news and four fewer closed ones is not.
-  const sentiment =
-    delta === 0 || slice.intent === "neutral"
-      ? "neutral"
-      : delta > 0 === (slice.intent === "negative")
-        ? "bad"
-        : "good";
+  const mid = 20;
+  const r = mid - stroke / 2 - 0.5;
+  const round = 2 * Math.PI * r;
+  const share = total > 0 ? Math.min(1, value / total) : 0;
   return (
-    <div
-      data-slot="view-card"
-      data-shown={shown ? "on" : "off"}
-      className={cn(
-        "group bg-card/95 relative w-[12.5rem] shrink-0 rounded-lg border p-3 shadow-sm backdrop-blur",
-        chosen && "ring-primary-ink border-primary-ink ring-2",
-        // A view that is off the map is still counted and still readable --
-        // it is only not drawn. Dimming the whole card would say it is stale.
-        !shown && "border-dashed",
-      )}
+    <svg
+      viewBox="0 0 40 40"
+      className={cn("shrink-0", className)}
+      // Decorative: the line beside it says the same thing exactly, and one
+      // announcement is enough.
+      aria-hidden
     >
-      {/*
-       * Remove sits on the corner, half off the card, the way a chip's delete
-       * does -- off the header row entirely, so the eye keeps the place it
-       * has on every card and the title gets the width. It appears under the
-       * pointer only: the eye is the control people touch all day and the x
-       * is the one they touch twice a month. On a touch screen there is no
-       * hover to wait for, and this workspace is used on tablets in the
-       * field, so there it is always out and larger.
-       */}
-      <button
-        type="button"
-        onClick={onRemove}
-        disabled={last}
-        aria-label={
-          last ? `Keep ${slice.label}: it is the only view left` : `Remove ${slice.label}`
-        }
-        className={cn(
-          "bg-card absolute -top-2 -right-2 z-20 flex size-5 items-center justify-center rounded-full border shadow-sm",
-          "pointer-coarse:size-9",
-          "opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100",
-          "focus-visible:ring-ring focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none",
-          "pointer-coarse:opacity-100",
-          last
-            ? "text-muted-foreground/40 cursor-default"
-            : "text-muted-foreground hover:border-destructive-ink hover:text-destructive-ink",
-        )}
-      >
-        <X className="size-3 pointer-coarse:size-4" />
-      </button>
-
-      <div className="flex items-start justify-between gap-1">
-        {/* The title is what the card is showing. The dataset is a badge
-            under it: which stream this counts, not what it counts. */}
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{slice.label}</span>
-        <button
-          type="button"
-          onClick={onToggleShown}
-          aria-pressed={shown}
-          aria-label={shown ? `Hide ${slice.label} on the map` : `Show ${slice.label} on the map`}
-          className={cn(
-            "relative z-10 -mt-1 -mr-1 flex size-7 shrink-0 items-center justify-center rounded",
-            "pointer-coarse:size-11",
-            shown
-              ? "text-foreground hover:bg-muted"
-              : "text-muted-foreground/60 hover:text-foreground hover:bg-muted",
-          )}
-        >
-          {shown ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-        </button>
-      </div>
-
-      {/* The DS badge as it ships, with no mark in it and no colour on it.
-          The legend under these cards already pairs every dataset with its
-          colour and its glyph, and a card that repeats the pairing a second
-          time in the same viewport is teaching something already taught. */}
-      <Badge variant="outline" className="mt-1.5 max-w-full">
-        <span className="truncate">{set.label}</span>
-      </Badge>
-
-      <button
-        type="button"
-        onClick={onChoose}
-        aria-pressed={chosen}
-        // Stretched over the card, under the eye and the x. The whole card
-        // chooses the view; those two are the only things on it that do not.
-        className="mt-1.5 block w-full text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-      >
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-xl font-semibold tabular-nums tracking-tight">{value}</span>
-          <span className="text-muted-foreground truncate text-xs">
-            {set.id === "vehicles" ? "vehicles" : set.id === "reports" ? "cases" : "running"}
-          </span>
-        </span>
-      </button>
-
-      <div
-        className={cn(
-          "mt-1 flex items-center gap-0.5 text-xs font-medium tabular-nums",
-          sentiment === "bad" && "text-destructive-ink",
-          sentiment === "good" && "text-success-ink",
-          sentiment === "neutral" && "text-muted-foreground",
-        )}
-      >
-        <Arrow aria-hidden className="size-3.5" />
-        {delta > 0 ? `+${delta}` : delta}
-        <span className="text-muted-foreground font-normal"> vs last week</span>
-      </div>
-    </div>
-  );
-}
-
-/** Six weeks of one slice, as bars. The last one is now. */
-function History({ history, value }: { history: number[]; value: number }) {
-  const series = [...history.slice(0, -1), value];
-  const top = Math.max(...series, 1);
-  return (
-    <div className="flex h-10 items-end gap-1.5" aria-hidden>
-      {series.map((n, i) => (
-        <div key={i} className="flex flex-1 flex-col items-center gap-1">
-          <div
-            className={cn(
-              "w-full rounded-sm",
-              i === series.length - 1 ? "bg-primary" : "bg-muted-foreground/25",
-            )}
-            style={{ height: `${Math.max(3, (n / top) * 28)}px` }}
-          />
-          <span className="text-muted-foreground text-[10px] tabular-nums">{n}</span>
-        </div>
-      ))}
-    </div>
+      <circle
+        cx={mid}
+        cy={mid}
+        r={r}
+        fill="none"
+        strokeWidth={stroke}
+        className="stroke-muted"
+      />
+      {share > 0 ? (
+        <circle
+          cx={mid}
+          cy={mid}
+          r={r}
+          fill="none"
+          strokeWidth={stroke}
+          // Round only while there is a gap to see it in: a full ring drawn
+          // with round caps overlaps itself and leaves a seam.
+          strokeLinecap={share === 1 ? "butt" : "round"}
+          strokeDasharray={`${round * share} ${round}`}
+          transform={`rotate(-90 ${mid} ${mid})`}
+          className="stroke-primary-ink"
+        />
+      ) : null}
+    </svg>
   );
 }
 
 /**
- * The panel a card opens: the slice in detail, as a sheet over the map.
+ * What the card says is selected, in the filters' own words.
  *
- * It takes no width from the map or the table and all of its height from the
- * band, which is the whole constraint. So the summary -- the number, the week
- * on week and the six weeks -- is fixed and always whole, and the one part that
- * can run to any length, the row list, is the one that scrolls. Nothing above it
- * is ever cut, however many rows the slice holds. There is no operator
- * breakdown: Operator is a column of the table with a filter on its head, and a
- * second answer to it inside a sheet this size would cost the rows their room.
+ * A smart filter is named rather than unpacked: "Open past a day" is three
+ * column filters, and spelling them out would say less in four times the
+ * room. Whatever it does not cover is named by its values while there are one
+ * or two of them and counted once there are more, because "4 operators" is
+ * read in a glance and six operator names are not read at all.
  */
+type Said = {
+  key: string;
+  label: string;
+  /** The view this one leaves behind when it is taken off. */
+  without: (view: View) => Omit<View, "sort">;
+};
+
+function summaryOf(set: DatasetSpec, view: View): Said[] {
+  const parts: Said[] = [];
+  const covered = coveredBy(set, view);
+  for (const shortcut of SMART[set.id]) {
+    if (!holds(view, shortcut.apply)) continue;
+    parts.push({
+      key: shortcut.id,
+      label: shortcut.label,
+      without: (now) => dropShortcut(set, now, shortcut),
+    });
+  }
+  for (const [column, values] of Object.entries(view.filters)) {
+    if (values.length === 0 || covered.has(column)) continue;
+    parts.push({
+      key: column,
+      label:
+        values.length <= 2
+          ? values.join(", ")
+          : `${values.length} ${column.toLowerCase()}`,
+      without: (now) => ({
+        ...now,
+        filters: { ...now.filters, [column]: [] },
+      }),
+    });
+  }
+  if (view.within !== undefined)
+    parts.push({
+      key: "within",
+      label: `last ${view.within} h`,
+      without: (now) => ({ ...now, within: undefined }),
+    });
+  if (view.battery !== undefined)
+    parts.push({
+      key: "battery",
+      label: `under ${view.battery}%`,
+      without: (now) => ({ ...now, battery: undefined }),
+    });
+  return parts;
+}
+
+/**
+ * The columns a pressed shortcut is already accounting for.
+ *
+ * Read by all three things that name what is on -- the line under the title,
+ * the count on the chip, and the strip of removable chips inside -- so they
+ * cannot disagree about whether "Open past a day" is one filter or three.
+ */
+function coveredBy(set: DatasetSpec, view: View): Set<string> {
+  const covered = new Set<string>();
+  for (const shortcut of SMART[set.id]) {
+    if (!holds(view, shortcut.apply)) continue;
+    for (const column of Object.keys(shortcut.apply.filters))
+      covered.add(column);
+  }
+  return covered;
+}
+
+/** What each dataset counts, in its own words. */
+const UNIT: Record<Dataset, string> = {
+  reports: "cases",
+  infringements: "running",
+  vehicles: "vehicles",
+  regulations: "rules",
+};
+
+function LayerCard({
+  set,
+  view,
+  value,
+  total,
+  shown,
+  chosen,
+  onChoose,
+  onToggleShown,
+  onFilter,
+  onReplace,
+  onClear,
+  colorBy,
+  onColorBy,
+  pinned,
+  onPin,
+}: {
+  set: DatasetSpec;
+  /** This dataset's own filters -- every layer narrows on its own. */
+  view: View;
+  /** What the filters leave: the first half of "4 of 12". */
+  value: number;
+  /** Every row the dataset has: the second half. */
+  total: number;
+  /** Drawn on the map. */
+  shown: boolean;
+  /** The one the table is showing. */
+  chosen: boolean;
+  onChoose: () => void;
+  onToggleShown: () => void;
+  onFilter: (column: string, next: string[]) => void;
+  onReplace: (next: Omit<View, "sort">) => void;
+  onClear: () => void;
+  /** The column the map paints this layer by, or null for one colour. */
+  colorBy: string | null;
+  onColorBy: (column: string | null) => void;
+  /** Held open by a click, rather than by the pointer resting on it. */
+  pinned: boolean;
+  onPin: () => void;
+}) {
+  const smart = SMART[set.id];
+  const icons = ICON_FILTER[set.id];
+  const options = optionsOf(set.rows, keyOf(set, icons.column), icons.column);
+  const picked = view.filters[icons.column] ?? [];
+  /** What a shortcut would leave, counted off the whole dataset. */
+  const left = (apply: Omit<View, "sort">) =>
+    applyView(set.rows, set.columns, apply as View, set.keys).length;
+  /** Which column "By column" is showing values for, or null for the list. */
+  const [column, setColumn] = React.useState<string | null>(null);
+  /**
+   * The columns worth offering.
+   *
+   * Two or more values to choose between, and not so many that the menu is a
+   * list of the rows themselves: a case number or a vehicle id has one value
+   * per row, so filtering by it is searching, and the search box above the
+   * map is already that. Twelve is the ceiling because that is how many
+   * operators there are, and operator is the filter asked for most.
+   */
+  const columns = set.columns.filter((c) => {
+    if (c === icons.column || IDENTIFIERS.includes(c)) return false;
+    const many = optionsOf(set.rows, keyOf(set, c), c).length;
+    return many > 1 && many <= 12;
+  });
+
+  /** The pointer is resting on the card. Never set by a finger: see REVEAL. */
+  const [hover, setHover] = React.useState(false);
+  const waiting = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rest = (on: boolean) => {
+    if (waiting.current) clearTimeout(waiting.current);
+    waiting.current = null;
+    if (!on) {
+      setHover(false);
+      return;
+    }
+    waiting.current = setTimeout(() => setHover(true), HOVER_IN);
+  };
+  // A card unmounted mid-wait must not wake up and set state afterwards.
+  React.useEffect(
+    () => () => {
+      if (waiting.current) clearTimeout(waiting.current);
+    },
+    [],
+  );
+  const open = REVEAL === "pin" ? pinned : hover || pinned;
+  const covered = coveredBy(set, view);
+  const said = summaryOf(set, view);
+
+  const eye = (
+    <button
+      type="button"
+      onClick={onToggleShown}
+      aria-pressed={shown}
+      aria-label={
+        shown ? `Hide ${set.label} on the map` : `Show ${set.label} on the map`
+      }
+      className={cn(
+        "pointer-coarse:size-11 flex size-7 shrink-0 items-center justify-center rounded",
+        shown
+          ? "text-foreground hover:bg-muted"
+          : "text-muted-foreground/60 hover:text-foreground hover:bg-muted",
+      )}
+    >
+      {shown ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+    </button>
+  );
+
+  /*
+   * The chips face's one way in, sitting at the end of the chips.
+   *
+   * The chips are tokens, so the way to make another is the token that makes
+   * tokens: a dashed outline and a plus, the shape every tag field has
+   * taught. Filled means a filter that is ON and dashed means room for
+   * another, so the row can be counted without being read. It keeps the
+   * chips' own height, so they stay one band, and carries the label only
+   * while there is nothing else on the row to explain it.
+   */
+  const bare = said.length === 0;
+  const action = (
+    <button
+      type="button"
+      onClick={onPin}
+      aria-expanded={open}
+      aria-label={open ? `Hide ${set.label} filters` : `Filter ${set.label}`}
+      className={cn(
+        "pointer-coarse:h-9 flex h-5 shrink-0 items-center gap-0.5 rounded-full border border-dashed text-[11px]",
+        bare ? "pr-2 pl-1.5" : "px-1",
+        open
+          ? "border-primary-ink text-primary-ink"
+          : "text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+      )}
+    >
+      <Plus className="size-3" />
+      {bare ? "Add filter" : null}
+    </button>
+  );
+
+  const title = (
+    <button
+      type="button"
+      onClick={onChoose}
+      aria-pressed={chosen}
+      // Stretched over the card, under everything that has its own job.
+      className={cn(
+        "focus-visible:ring-ring block w-full truncate text-left text-sm font-medium after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2",
+      )}
+    >
+      {set.label}
+    </button>
+  );
+
+  /*
+   * How many the filters leave, as a line of text under the name.
+   *
+   * It used to be set inside the ring, which tied the size of the number to
+   * the size of the gauge: a ring big enough to read "1 of 12" at was 52px of
+   * the card's width, and the card was mostly ring. Out here the number is
+   * type, sized like type, and the ring shrinks to what a gauge actually
+   * needs -- the share, at a glance, with no digits to fit.
+   *
+   * At full the "of" drops: "14 rules" rather than "14 of 14 rules".
+   */
+  const whole = value === total;
+  const tally = (
+    <span className="flex items-baseline gap-1 whitespace-nowrap">
+      <span className="text-foreground text-[13px] leading-none font-semibold tabular-nums">
+        {value}
+      </span>
+      <span className="text-muted-foreground text-[11px]">
+        {whole ? UNIT[set.id] : `of ${total} ${UNIT[set.id]}`}
+      </span>
+    </span>
+  );
+
+  /*
+   * What is on, where it is named, with the X on the thing it removes.
+   * A shortcut comes off as a shortcut -- one chip for "Open past a day"
+   * and not the three column filters it stands for -- so taking it off
+   * is the same gesture as putting it on. The way to add one follows the
+   * chips rather than being pinned to the right edge, so the row reads
+   * left to right as a list that ends in "and more".
+   */
+  const chipRow = (
+    <div className="relative z-10 mt-2.5 flex flex-wrap items-center gap-1">
+      {said.map((one) => (
+        <span
+          key={one.key}
+          className="bg-muted/70 flex h-5 max-w-full items-center gap-0.5 rounded-full pr-0.5 pl-2 text-[11px]"
+        >
+          <span className="truncate">{one.label}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${one.label}`}
+            onClick={() => onReplace(one.without(view))}
+            className="text-muted-foreground hover:text-foreground pointer-coarse:size-7 flex size-4 shrink-0 items-center justify-center rounded-full"
+          >
+            <X className="size-2.5" />
+          </button>
+        </span>
+      ))}
+      {action}
+    </div>
+  );
+
+  /* The eye, which every layout parks in the same corner. */
+  const corner = (
+    <div className="relative z-10 -mt-1 -mr-1 shrink-0 self-start">{eye}</div>
+  );
+
+  /*
+   * A gauge holding the left edge against both lines, the name and the count
+   * sharing one block, and the eye in the opposite corner. The band reads as
+   * a row because every card starts on the same vertical line.
+   */
+  const head = (
+    <>
+      {/*
+       * `items-stretch` and no height of its own: the gauge is drawn to the
+       * height of the name and the count together, so the rail is a
+       * measured edge rather than a guess in pixels. Its width is fixed, so
+       * the two lines may grow past it without the ring chasing them. The
+       * stroke drops to 2 units -- at this diameter the viewBox renders
+       * 1:1, and the weight the small ring had would read as a hoop here.
+       */}
+      <div className="flex items-stretch gap-2.5">
+        <Donut
+          value={value}
+          total={total}
+          className="h-auto w-10 self-stretch"
+        />
+        <div className="min-w-0 flex-1">
+          {title}
+          <div className="mt-1">{tally}</div>
+        </div>
+        {corner}
+      </div>
+      {chipRow}
+    </>
+  );
+
+  return (
+    <div
+      data-slot="layer-card"
+      data-shown={shown ? "on" : "off"}
+      data-open={open ? "on" : "off"}
+      /*
+       * Mouse only. A tap fires pointerenter too, and on a tablet nothing
+       * fires pointerleave afterwards, so a finger would open a card that
+       * then never shut. The add chip is the way in for a finger.
+       */
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") rest(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") rest(false);
+      }}
+      className={cn(
+        "bg-card/95 group relative w-[17rem] shrink-0 rounded-lg border p-3 shadow-sm backdrop-blur",
+        chosen && "ring-primary-ink border-primary-ink ring-2",
+        // A layer that is off the map is still counted and still readable --
+        // it is only not drawn. Dimming the whole card would say it is stale.
+        !shown && "border-dashed",
+        // Open, it is the thing being worked on, so it comes over its
+        // neighbours and over the key below.
+        open && "z-40 shadow-lg",
+      )}
+    >
+      {/*
+       * At rest the card is one line of statement: how much of the layer is
+       * left, what it is, and what did the narrowing. Everything that CHANGES
+       * the narrowing is one gesture away -- see REVEAL -- because four cards
+       * showing every filter at once was a wall of pills above a map, and a
+       * wall is read as decoration rather than as controls.
+       */}
+      {head}
+
+      <div
+        className={cn(
+          open ? "block" : "hidden",
+          REVEAL === "panel"
+            ? // Flush against the card, with no gap for the pointer to fall
+              // through, and inside it in the DOM so crossing into the panel
+              // is not leaving the card.
+              "bg-card absolute top-full right-0 left-0 z-20 -mt-px rounded-b-lg border border-t-0 p-3 shadow-lg"
+            : "mt-2.5 border-t pt-2.5",
+        )}
+      >
+      {/* Above the stretched selector, so a filter press is not a card press. */}
+      <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+        {smart.map((shortcut) => {
+          const on = holds(view, shortcut.apply);
+          /*
+           * What the table holds if this pill ends up pressed -- so the
+           * number is always a preview of the state the press leads to, and
+           * reads against the other filters rather than pretending it is the
+           * only one on. A pressed pill carries no number: the ring beside
+           * the title is already that number, and repeating it on three pills
+           * at once said the same thing four times.
+           */
+          const count = on ? value : left(addShortcut(view, shortcut.apply));
+          return (
+            <Button
+              key={shortcut.id}
+              type="button"
+              size="sm"
+              variant={on ? "default" : "outline"}
+              aria-pressed={on}
+              // Nothing to go to is said by the control rather than found out
+              // by pressing it and landing on an empty table.
+              disabled={count === 0 && !on}
+              onClick={() =>
+                onReplace(
+                  on
+                    ? dropShortcut(set, view, shortcut)
+                    : addShortcut(view, shortcut.apply),
+                )
+              }
+              className="pointer-coarse:h-11 h-6 gap-1.5 rounded-full px-2 text-[11px]"
+            >
+              <shortcut.icon className="size-3" />
+              {shortcut.label}
+              {on ? null : (
+                <span className="text-muted-foreground tabular-nums">
+                  {count}
+                </span>
+              )}
+            </Button>
+          );
+        })}
+      </div>
+
+      <div className="relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5">
+        <ToggleGroup
+          multiple
+          size="sm"
+          variant="outline"
+          spacing={0}
+          value={picked}
+          onValueChange={(next) => onFilter(icons.column, next)}
+          aria-label={icons.column}
+        >
+          {options.map((option) => (
+            <ToggleGroupItem
+              key={option}
+              value={option}
+              title={option}
+              aria-label={option}
+              className="pointer-coarse:size-11 size-6 p-0"
+            >
+              {icons.mark(option)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+
+        {/*
+         * Anything the three shortcuts and the glyph row do not cover. Two
+         * levels in one menu -- the columns, then that column's values -- so
+         * the card does not grow a second control for a thing used once a day.
+         */}
+        <DropdownMenu
+          onOpenChange={(next) => {
+            if (!next) setColumn(null);
+          }}
+        >
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="outline"
+                size="sm"
+                className="pointer-coarse:h-11 h-6 gap-1 rounded-full px-2 text-[11px]"
+              >
+                <Plus className="size-3" />
+                By column
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="start" className="w-52">
+            {column === null ? (
+              <DropdownMenuGroup>
+                {columns.map((name) => (
+                  <DropdownMenuItem
+                    key={name}
+                    closeOnClick={false}
+                    onClick={() => setColumn(name)}
+                  >
+                    {name}
+                    {(view.filters[name] ?? []).length > 0 ? (
+                      <span className="text-muted-foreground ml-auto tabular-nums">
+                        {(view.filters[name] ?? []).length}
+                      </span>
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            ) : (
+              <>
+                <DropdownMenuItem closeOnClick={false} onClick={() => setColumn(null)}>
+                  <ChevronLeft className="size-3.5" />
+                  {column}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {optionsOf(set.rows, keyOf(set, column), column).map((option) => {
+                  const on = (view.filters[column] ?? []).includes(option);
+                  return (
+                    <DropdownMenuCheckboxItem
+                      key={option}
+                      checked={on}
+                      onCheckedChange={(next) => {
+                        const was = view.filters[column] ?? [];
+                        onFilter(
+                          column,
+                          next ? [...was, option] : was.filter((v) => v !== option),
+                        );
+                      }}
+                    >
+                      {option}
+                    </DropdownMenuCheckboxItem>
+                  );
+                })}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/*
+         * What the map paints this layer by. A layer, not the workspace: see
+         * the note on `colorBy`. The glyph is the point -- this is the one
+         * control here that changes what the MAP looks like rather than what
+         * it holds -- and the chosen column rides on the label so the card
+         * says how it is painted without being asked.
+         */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant={colorBy ? "default" : "outline"}
+                size="sm"
+                aria-label={
+                  colorBy ? `Coloured by ${colorBy}` : "Colour by a column"
+                }
+                className="pointer-coarse:h-11 h-6 gap-1 rounded-full px-2 text-[11px]"
+              >
+                <Palette className="size-3" />
+                {colorBy ?? "Colour"}
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuItem onClick={() => onColorBy(null)}>
+              One colour
+              {colorBy === null ? <Check className="ml-auto size-3.5" /> : null}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {[icons.column, ...columns].map((name) => (
+              <DropdownMenuItem key={name} onClick={() => onColorBy(name)}>
+                {name}
+                {colorBy === name ? (
+                  <Check className="ml-auto size-3.5" />
+                ) : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/*
+         * Whatever "By column" put on, named and removable. Without this the
+         * only trace of a column filter is a number inside the menu that set
+         * it, which is where filters go to be forgotten.
+         */}
+        <FilterStrip
+          view={view}
+          columns={set.columns}
+          onFilter={onFilter}
+          except={covered}
+        />
+
+        {/* Only once something is on, and never taking a row of its own. */}
+        {narrows(view) ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onClear}
+            className="pointer-coarse:h-11 text-muted-foreground h-6 px-1.5 text-[11px]"
+          >
+            Clear
+          </Button>
+        ) : null}
+      </div>
+      </div>
+    </div>
+  );
+}
+
 function SlicePanel({
   set,
   slice,
@@ -3026,7 +4306,7 @@ function SlicePanel({
       // column of empty space down to the tray. The ceiling is where the tray
       // is, however far it has been dragged open, and the row list is what
       // gives way when the slice is longer than that.
-      className="bg-card absolute top-16 right-3 z-20 flex max-h-[calc(100dvh-var(--tray,0px)-4.75rem)] w-[21rem] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
+      className="bg-card absolute top-17 right-4 z-20 flex max-h-[calc(100dvh-var(--tray,0px)-195px)] w-[21rem] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl border shadow-lg"
     >
       <header className="flex shrink-0 items-start gap-2 border-b px-3 py-2">
         <span className="mt-1">
@@ -3036,7 +4316,12 @@ function SlicePanel({
           <h3 className="truncate text-sm font-semibold">{slice.label}</h3>
           <p className="text-muted-foreground truncate text-xs">{set.label}</p>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          onClick={onClose}
+        >
           <X />
         </Button>
       </header>
@@ -3044,19 +4329,13 @@ function SlicePanel({
       {/* Fixed: the part that is the same size whatever the slice holds. */}
       <section className="shrink-0 border-b px-3 py-2">
         <div className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold tabular-nums tracking-tight">{rows.length}</span>
-          <span className="text-muted-foreground text-sm">
-            {delta === 0
-              ? "same as last week"
-              : `${delta > 0 ? "+" : ""}${delta} vs ${slice.previous} last week`}
+          <span className="text-3xl font-semibold tabular-nums tracking-tight">
+            {rows.length}
           </span>
         </div>
-        <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">{slice.hint}</p>
-      </section>
-
-      <section className="shrink-0 border-b px-3 py-2">
-        <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">Last six weeks</h4>
-        <History history={slice.history} value={rows.length} />
+        <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
+          {slice.hint}
+        </p>
       </section>
 
       {/*
@@ -3089,7 +4368,9 @@ function SlicePanel({
                 <span className="text-muted-foreground min-w-0 flex-1 truncate">
                   {row.Reason ?? row.Regulation ?? row.State}
                 </span>
-                <span className="text-muted-foreground shrink-0 tabular-nums">{row._age}</span>
+                <span className="text-muted-foreground shrink-0 tabular-nums">
+                  {row._age}
+                </span>
               </button>
             ))}
           </div>
@@ -3118,13 +4399,6 @@ function SlicePanel({
  * the menu is there so putting one back costs a click rather than a trip
  * through the catalogue.
  */
-const SEEDED_RECENT: ViewId[] = [
-  viewId("regulations", "nogo"),
-  viewId("vehicles", "reported"),
-  viewId("infringements", "nogo"),
-  viewId("reports", "closed"),
-  viewId("vehicles", "maintenance"),
-];
 
 /**
  * Add View: the ones you had open, or the whole catalogue.
@@ -3134,173 +4408,70 @@ const SEEDED_RECENT: ViewId[] = [
  * the item at the bottom -- rather than a dialog every time, with the five
  * views anyone actually uses buried in it.
  */
-function AddViewMenu({
-  recent,
-  onAdd,
-  onBrowse,
-}: {
-  recent: ViewId[];
-  onAdd: (id: ViewId) => void;
-  onBrowse: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            className="bg-card/95 pointer-events-auto h-9 backdrop-blur-sm pointer-coarse:h-11"
-          >
-            <Plus data-icon="inline-start" />
-            Add view
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" className="w-72">
-        {recent.length > 0 ? (
-          <DropdownMenuGroup>
-            <p className="text-muted-foreground px-2 py-1.5 text-xs font-medium">Used lately</p>
-            {recent.map((id) => {
-              const { set, slice } = viewOf(id);
-              return (
-                <DropdownMenuItem key={id} onClick={() => onAdd(id)}>
-                  <Mark layer={set.id} />
-                  <span className="min-w-0 flex-1 truncate">{slice.label}</span>
-                  <span className="text-muted-foreground shrink-0 text-xs">{set.label}</span>
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuGroup>
-        ) : null}
-        {recent.length > 0 ? <DropdownMenuSeparator /> : null}
-        <DropdownMenuItem onClick={onBrowse}>
-          <Plus />
-          Add a new one…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /**
- * The catalogue: what is worth watching, by dataset.
+ * A layer's line in the key, and the values it is coloured by.
  *
- * Built like Create alert in the alerts workspace -- a suggestion is a
- * sentence in the operator's own words, pressed rather than configured -- but
- * without its box and its Generate button, because a view is a slice that
- * already exists and there is nothing to parse. Views already on screen are
- * named as such rather than hidden, so nobody hunts for the one they are
- * looking straight at.
+ * `entries` is empty for a layer on one colour, which is the legend it always
+ * was. A layer coloured by a column keeps its own line -- the disc and glyph
+ * still say which layer -- and gains the column's values under it, each in the
+ * colour the map is painting it. So the key answers both questions a coloured
+ * map raises at once: what kind of thing is this dot, and what does its colour
+ * mean.
  */
-function AddViewDialog({
-  open,
-  onOpenChange,
-  already,
-  onAdd,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  already: ViewId[];
-  onAdd: (id: ViewId) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Add a view</DialogTitle>
-          <DialogDescription>
-            A view is one slice of one dataset. It becomes a card on the map, and the table shows it
-            when you pick it.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="-mx-6 max-h-[60dvh] overflow-y-auto px-6">
-          <div className="flex flex-col gap-4">
-            {DATASETS.map((set) => (
-              <section key={set.id} className="flex flex-col gap-2">
-                <h3 className="flex items-center gap-2 text-sm font-medium">
-                  <Mark layer={set.id} />
-                  {set.label}
-                </h3>
-                <ul className="flex flex-col gap-2">
-                  {set.slices.map((slice) => {
-                    const id = viewId(set.id, slice.id);
-                    const on = already.includes(id);
-                    return (
-                      <li key={id}>
-                        <button
-                          type="button"
-                          data-slot="view-suggestion"
-                          disabled={on}
-                          onClick={() => onAdd(id)}
-                          className="hover:bg-muted focus-visible:border-ring focus-visible:ring-ring/50 flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-60"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="font-medium">{slice.label}</span>
-                            <span className="text-muted-foreground"> — {slice.hint}</span>
-                          </span>
-                          {on ? (
-                            <span className="text-muted-foreground shrink-0 text-xs">
-                              On screen
-                            </span>
-                          ) : (
-                            <ChevronRight
-                              aria-hidden
-                              className="text-muted-foreground size-4 shrink-0"
-                            />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* The legend                                                                 */
-/* -------------------------------------------------------------------------- */
-
 /**
- * What is on the map, keyed to the marks that are actually drawn on it.
+ * How many of a column's values the key spells out before it stops counting.
  *
- * It lists what is THERE, not what could be: the streams the shown views put
- * dots for and the rule types their regulations draw, each with its count.
- * A legend of four fixed rows, three of them empty most of the time, is a
- * key to a picture nobody is looking at -- and this one doubles as the answer
- * to "how much of each am I looking at", which the cards only give per view.
- *
- * It folds away, because the one thing a legend must not do is cover the city.
+ * Colouring twelve reports by Operator is twelve values, nine of them a single
+ * dot, and three layers like that is a key taller than the map it explains.
+ * The tail is summed rather than dropped, so the numbers still add up to the
+ * layer's own count and the key never quietly lies about what is drawn.
  */
+const LEGEND_VALUES = 6;
+
+type LegendGroup = {
+  stream: PointStream;
+  label: string;
+  count: number;
+  entries: {
+    value: string;
+    count: number;
+    color: string;
+    badge?: string;
+    logo?: string;
+    logoKind?: CategoryStyle["logoKind"];
+  }[];
+};
+
 function MapLegend({
-  streams,
+  groups,
   rules,
   open,
   onToggle,
 }: {
-  streams: [PointStream, number][];
+  groups: LegendGroup[];
   rules: [RuleType, number][];
   open: boolean;
   onToggle: () => void;
 }) {
-  if (streams.length === 0 && rules.length === 0) return null;
+  if (groups.length === 0 && rules.length === 0) return null;
   return (
     <div
       data-slot="map-legend"
-      className="bg-card/95 absolute bottom-[calc(var(--tray,0px)+0.75rem)] left-3 z-20 w-52 overflow-hidden rounded-xl border shadow-lg backdrop-blur"
+      /*
+       * Capped and scrolled rather than left to grow. Three layers each
+       * coloured by a column is a key of thirty lines, and anchored to the
+       * bottom it climbs straight into the layer cards -- 20rem is the band
+       * they sit in plus the bar above it, so the key stops where they start
+       * and the rest of it is reached by scrolling, which is what a key full
+       * of single dots deserves.
+       */
+      className="bg-card/95 absolute bottom-[calc(var(--tray,0px)+1rem)] left-4 z-20 flex max-h-[calc(100vh-var(--tray,0px)-11rem)] w-52 flex-col overflow-hidden rounded-xl border shadow-lg backdrop-blur"
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="hover:bg-muted/60 pointer-coarse:py-3 focus-visible:ring-ring flex w-full items-center justify-between gap-2 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:-outline-offset-2"
+        className="hover:bg-muted/60 pointer-coarse:py-3 focus-visible:ring-ring flex w-full shrink-0 items-center justify-between gap-2 px-3 py-2 text-left focus-visible:ring-2 focus-visible:outline-none focus-visible:-outline-offset-2"
       >
         <span className="text-xs font-medium">On the map</span>
         {open ? (
@@ -3310,29 +4481,94 @@ function MapLegend({
         )}
       </button>
       {open && (
-        <div className="border-t px-3 py-2">
-          {streams.length > 0 && (
+        <div className="min-h-0 overflow-y-auto border-t px-3 py-2">
+          {groups.length > 0 && (
             <ul className="space-y-1.5">
-              {streams.map(([stream, count]) => (
-                <li key={stream} className="flex items-center gap-2 text-xs">
-                  <Mark layer={stream} />
-                  <span className="min-w-0 flex-1 truncate">
-                    {DATASETS.find((d) => d.id === stream)?.label ?? stream}
-                  </span>
-                  <span className="text-muted-foreground tabular-nums">{count}</span>
+              {groups.map((group) => (
+                <li key={group.stream}>
+                  <div className="flex items-center gap-2 text-xs">
+                    <Mark layer={group.stream} />
+                    <span className="min-w-0 flex-1 truncate">
+                      {group.label}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {group.count}
+                    </span>
+                  </div>
+                  {group.entries.length > 0 && (
+                    /* Indented under the layer rather than listed beside it,
+                       because a status belongs to one layer: Reported devices
+                       and Infringements both have an Open since, and a flat
+                       list of values would put the two sets of words in one
+                       column with nothing to say which was which. */
+                    <ul className="mt-1 ml-[1.375rem] space-y-1">
+                      {group.entries.slice(0, LEGEND_VALUES).map((entry) => (
+                        <li
+                          key={entry.value}
+                          title={entry.value}
+                          className="flex items-center gap-2 text-[11px]"
+                        >
+                          {entry.logo ? (
+                            <span className="flex size-4 shrink-0 items-center justify-center">
+                              <CategoryBadge
+                                size={16}
+                                color={entry.badge ?? entry.color}
+                                logo={entry.logo}
+                                logoKind={entry.logoKind}
+                              />
+                            </span>
+                          ) : (
+                            <span
+                              aria-hidden
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{ background: entry.color }}
+                            />
+                          )}
+                          <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                            {entry.value}
+                          </span>
+                          <span className="text-muted-foreground tabular-nums">
+                            {entry.count}
+                          </span>
+                        </li>
+                      ))}
+                      {group.entries.length > LEGEND_VALUES && (
+                        <li className="text-muted-foreground flex items-center gap-2 text-[11px]">
+                          <span className="size-2.5 shrink-0" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {group.entries.length - LEGEND_VALUES} more
+                          </span>
+                          <span className="tabular-nums">
+                            {group.entries
+                              .slice(LEGEND_VALUES)
+                              .reduce((sum, entry) => sum + entry.count, 0)}
+                          </span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
           )}
           {rules.length > 0 && (
-            <ul className={cn("space-y-1.5", streams.length > 0 && "mt-2 border-t pt-2")}>
+            <ul
+              className={cn(
+                "space-y-1.5",
+                groups.length > 0 && "mt-2 border-t pt-2",
+              )}
+            >
               {rules.map(([type, count]) => (
                 <li key={type} className="flex items-center gap-2 text-xs">
                   {/* The same shield the map pins at the shape's middle, and
                       the same one the table's Type cell wears. */}
                   <RuleTypeIcon type={type} size="sm" className="-my-0.5" />
-                  <span className="min-w-0 flex-1 truncate">{RULE_TYPES[type].label}</span>
-                  <span className="text-muted-foreground tabular-nums">{count}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {RULE_TYPES[type].label}
+                  </span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {count}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -3349,11 +4585,25 @@ export default function ControlWorkspaceMockup() {
    * `shown` and `chosen` are separate because that is the whole point of the
    * arrangement: four views on the map at once, one of them in the table.
    */
-  const [cards, setCards] = React.useState<ViewId[]>(FIRST_VIEWS);
+  /* The four layers, which no longer come and go. */
+  const cards = FIRST_VIEWS;
+  /**
+   * The column each layer is coloured by, or null for one colour a layer.
+   *
+   * Per layer and not per workspace: the four datasets share almost no
+   * columns, and "colour everything by Status" would mean nothing to Vehicles
+   * or to a regulation. Null is the default because a workspace that opens
+   * with four layers in eight colours each is a workspace nobody can read --
+   * you choose to break one layer out, and the rest stay as they were.
+   */
+  const [colorBy, setColorBy] = React.useState<Record<Dataset, string | null>>({
+    reports: null,
+    infringements: null,
+    vehicles: null,
+    regulations: null,
+  });
   const [shown, setShown] = React.useState<ViewId[]>(FIRST_VIEWS);
   const [chosen, setChosen] = React.useState<ViewId>(FIRST_VIEWS[0]!);
-  const [recent, setRecent] = React.useState<ViewId[]>(SEEDED_RECENT);
-  const [browsing, setBrowsing] = React.useState(false);
   /** The key to the marks. Open to begin with: it is the thing that explains them. */
   const [legendOpen, setLegendOpen] = React.useState(true);
   /**
@@ -3365,16 +4615,24 @@ export default function ControlWorkspaceMockup() {
   const [mode, setMode] = React.useState<TrayMode>("list");
   /** The height the table was at before the cards took the tray over. */
   const listTray = React.useRef(0);
-  const { view, onFilter, onSort, onBound, onReplace, clear } = useView();
+  const { views, onFilter, onSort, onBound, onReplace, clear } = useViews();
   /** The panel is open on the chosen view, or on nothing. */
   const [open, setOpen] = React.useState(false);
   const set = viewOf(chosen).set;
   const slice = viewOf(chosen).slice;
-  /** The dot whose tooltip is up, as the map identifies it. */
-  const [pick, setPick] = React.useState<{
-    position: [number, number];
-    category: string;
-  } | null>(null);
+  /** The chosen dataset's own view: what the table below is narrowed by. */
+  const view = views[set.id];
+  /* The same handlers, bound to that dataset, for the table and its heads. */
+  const setFilter = (column: string, next: string[]) =>
+    onFilter(set.id, column, next);
+  const setSort = (column: string, dir: SortDirection) =>
+    onSort(set.id, column, dir);
+  const setBound = (bound: Bound, next: number | undefined) =>
+    onBound(set.id, bound, next);
+  const replaceView = (next: Omit<View, "sort">) => onReplace(set.id, next);
+  const clearView = () => clear(set.id);
+  /** The dot or zone whose panel is up, as the map identifies it. */
+  const [pick, setPick] = React.useState<Pick_ | null>(null);
   /*
    * How tall the tray is, in px, and the only measurement the map is told
    * about. Shut is its header: the dataset tabs are the control this whole
@@ -3384,7 +4642,33 @@ export default function ControlWorkspaceMockup() {
    */
   const [tray, setTray] = React.useState(TRAY_SHUT);
   const shut = tray <= TRAY_SHUT + 1;
-  const drag = React.useRef<{ y: number; from: number; moved: boolean } | null>(null);
+  /*
+   * How much height the rows actually get: the tray, less its grip and its
+   * bar. Handed down so the rows can answer it -- cards shed their trimmings
+   * before they lose their shape, and the table tightens rather than show
+   * two rows and a scrollbar. Dragging the tray is the one control a user
+   * has over how much of the city they can still see, and a tray that only
+   * clipped its contents would make that control cost more than it gave.
+   */
+  const room = Math.max(0, tray - TRAY_GRIP - TRAY_HEAD);
+  const drag = React.useRef<{ y: number; from: number; moved: boolean } | null>(
+    null,
+  );
+  /** The box the rows are drawn in, measured so the tray can fit itself. */
+  const rowsBox = React.useRef<HTMLDivElement | null>(null);
+  /*
+   * The height the user asked for, which is not always the height the tray
+   * ends up at: a table with four rows in it is given back the space those
+   * rows did not want. The wish is what makes that reversible -- clearing the
+   * filter returns the tray to the size it was dragged to, instead of leaving
+   * it at whatever the narrowest view happened to need.
+   */
+  const wish = React.useRef(0);
+  /** Record a height as the user's own, and pass it through. */
+  const wished = (h: number) => {
+    wish.current = h;
+    return h;
+  };
   const clampTray = (h: number) =>
     Math.min(
       Math.max(h, TRAY_SHUT),
@@ -3396,74 +4680,122 @@ export default function ControlWorkspaceMockup() {
    * as it is everywhere when there is no key and no strip is drawn at all.
    */
   const cardsTray = () =>
-    clampTray(TRAY_CARDS + (HAS_STREET_VIEW && set.id !== "regulations" ? TRAY_STRIP : 0));
+    clampTray(
+      TRAY_SHUT +
+        CARD_ROOM +
+        (HAS_STREET_VIEW && set.id !== "regulations" ? TRAY_STRIP : 0),
+    );
   /** How tall the tray opens to, which the two modes do not agree on. */
   const openTray = () =>
-    clampTray(mode === "cards" ? cardsTray() : Math.round(window.innerHeight * 0.5));
-  const toggleTray = () => setTray((h) => (h <= TRAY_SHUT + 1 ? openTray() : TRAY_SHUT));
+    clampTray(
+      mode === "cards" ? cardsTray() : Math.round(window.innerHeight * 0.5),
+    );
+  const toggleTray = () =>
+    setTray(tray <= TRAY_SHUT + 1 ? wished(openTray()) : TRAY_SHUT);
   /**
-   * Where the grip comes to rest: shut, or tall enough to be a table. In cards
-   * mode those are the only two, since the band does not grow.
+   * Where the grip comes to rest: shut, or wherever the drag left it.
+   *
+   * Both modes resize freely now. Cards used to snap back to one height on
+   * the grounds that a carousel is one row deep and a taller tray would just
+   * be empty card behind it -- but a card that fills its tray has no empty
+   * behind it, and the band being one row deep is the reason to let the
+   * height be the user's: it is the only way to trade cards for map.
    */
   const snapTray = (h: number) => {
-    const open = mode === "cards" ? cardsTray() : clampTray(TRAY_MIN_OPEN);
-    if (mode === "list" && h >= open) return h;
-    return h < (TRAY_SHUT + open) / 2 ? TRAY_SHUT : open;
+    const floor = mode === "cards" ? TRAY_CARDS_MIN : TRAY_MIN_OPEN;
+    if (h < (TRAY_SHUT + floor) / 2) return TRAY_SHUT;
+    return wished(clampTray(Math.max(h, floor)));
   };
-  /*
-   * The band is a different height for a dataset with no strip, and the
-   * dataset changes under the tray whenever another card is read. Follow it,
-   * or reading a regulation in cards mode leaves 80px of empty card.
-   */
-  React.useEffect(() => {
-    if (mode !== "cards") return;
-    setTray((h) => (h <= TRAY_SHUT + 1 ? h : cardsTray()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, set.id]);
 
   /** True only while the finger is down, so a drag never animates. */
   const [dragging, setDragging] = React.useState(false);
   const columns = set.columns;
 
   /** Put a view on screen, draw it, and read it. */
-  const addView = (id: ViewId) => {
-    setCards((all) => (all.includes(id) ? all : [...all, id]));
-    setShown((all) => (all.includes(id) ? all : [...all, id]));
-    setRecent((all) => [id, ...all.filter((x) => x !== id)].slice(0, 6));
-    clear();
-    setChosen(id);
-    setOpen(true);
-    /* The slice sheet and the pick panel share the corner; the newer one wins. */
-    setPick(null);
-    setBrowsing(false);
-  };
-
   /**
-   * Take a view off the screen.
+   * A style for every value of every layer that is coloured by a column.
    *
-   * It goes straight onto the recent list, so putting it back is the first
-   * item of the Add view menu rather than a trip through the catalogue --
-   * removing a card is housekeeping, not a decision to defend. The last card
-   * cannot go: nothing on screen is a blank map over a blank table, which is
-   * a state to make unreachable rather than to design. If the view being read
-   * is the one removed, the table moves to its neighbour rather than to
-   * nothing, and the panel shuts, because it was open on something that is
-   * no longer there.
+   * `resolveStyles` is the DS's own: it hands a value its shipped look where
+   * there is one and otherwise walks CATEGORY_PALETTE in value order. So
+   * colouring by Operator paints real operator badges on the map, and
+   * colouring by Status paints the eight contrast-checked category colours --
+   * neither of which this mockup had to invent.
    */
-  const removeView = (id: ViewId) => {
-    if (cards.length <= 1) return;
-    const at = cards.indexOf(id);
-    const next = cards[at - 1] ?? cards[at + 1]!;
-    setCards((all) => all.filter((x) => x !== id));
-    setShown((all) => all.filter((x) => x !== id));
-    setRecent((all) => [id, ...all.filter((x) => x !== id)].slice(0, 6));
-    if (id === chosen) {
-      clear();
-      setPick(null);
-      setChosen(next);
-      setOpen(false);
+  /**
+   * Which columns each table is not drawing.
+   *
+   * Per dataset, like the filters and the colour: the four share no columns,
+   * so one list would mean putting Battery away in Vehicles and finding
+   * Outcome gone from Reported devices. Kept here rather than in `Rows` so it
+   * survives switching tables and back, which is the whole reason anyone
+   * touches it -- you put a column away for a job, not for a render.
+   */
+  /**
+   * The one card holding its filters open, or none.
+   *
+   * One at a time, like an accordion: four cards of filters open at once is
+   * the wall this redesign took down, and closing the last one by opening the
+   * next needs no second gesture.
+   */
+  const [openCard, setOpenCard] = React.useState<Dataset | null>(null);
+
+  const [hiddenColumns, setHiddenColumns] =
+    React.useState<Record<Dataset, string[]>>(HIDDEN_AT_FIRST);
+
+  const toggleColumn = (id: Dataset, column: string) =>
+    setHiddenColumns((all) => {
+      const was = all[id];
+      return {
+        ...all,
+        [id]: was.includes(column)
+          ? was.filter((name) => name !== column)
+          : [...was, column],
+      };
+    });
+
+  const markStyles = React.useMemo(() => {
+    const out: Record<string, CategoryStyle> = {};
+    for (const id of cards) {
+      const { set: s } = viewOf(id);
+      const column = colorBy[s.id];
+      if (!column) continue;
+      const values = optionsOf(s.rows, keyOf(s, column), column);
+      // `OPERATOR_STYLE` and not the DS's `OPERATOR_STYLES`: the shipped map
+      // is keyed by the library's own operator slugs, while a row here says
+      // "Billy Bird". The local map is the same styles under the names the
+      // product writes, so colouring by Operator paints the badge the Operator
+      // column already wears two feet below it.
+      const shipped =
+        column === "Operator"
+          ? OPERATOR_STYLE
+          : column === "Status"
+            ? statusStyles()
+            : undefined;
+      const styles = resolveStyles(values, undefined, shipped);
+      for (const value of values) {
+        const style = styles[value];
+        if (!style) continue;
+        /*
+         * A coloured dot keeps the layer's glyph. Without this, colouring
+         * Reported devices by Status turns twelve flags into twelve plain
+         * discs, and the one thing the mark said before it said anything
+         * about status -- that this is a REPORT -- is the thing it stops
+         * saying. An operator's badge is left alone: its logo is already the
+         * answer to the same question.
+         */
+        out[markKey(s.id, value)] =
+          style.logo || !isStream(s.id)
+            ? style
+            : {
+                ...style,
+                logo: glyphUrl(s.id, inkOn(badgeColor(style))),
+                logoKind: "transparent",
+              };
+      }
     }
-  };
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(colorBy)]);
 
   /*
    * One row set for the table and the map. The band's note claims the map
@@ -3486,8 +4818,8 @@ export default function ControlWorkspaceMockup() {
     const seen = new Set<string>();
     for (const id of shown) {
       const { set: s, slice: sl } = viewOf(id);
-      const rows = id === chosen ? visible : sliceRows(s, sl);
-      for (const point of pointsOf(rows, s.id)) {
+      const rows = rowsOfView(id, views[s.id]);
+      for (const point of pointsOf(rows, s.id, colorByKey(s, colorBy[s.id]))) {
         const at = `${point.position[0]},${point.position[1]},${point.category}`;
         if (seen.has(at)) continue;
         seen.add(at);
@@ -3497,7 +4829,7 @@ export default function ControlWorkspaceMockup() {
     return out;
     // The rows are rebuilt each render; their identity is what is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown.join(","), chosen, JSON.stringify(view)]);
+  }, [shown.join(","), chosen, JSON.stringify(views), JSON.stringify(colorBy)]);
 
   /*
    * The zones to draw. Regulations has rows like the rest, so the same rule
@@ -3511,7 +4843,7 @@ export default function ControlWorkspaceMockup() {
     for (const id of shown) {
       const { set: s, slice: sl } = viewOf(id);
       if (s.id !== "regulations") continue;
-      for (const row of id === chosen ? visible : sliceRows(s, sl)) {
+      for (const row of rowsOfView(id, views[s.id])) {
         const name = row.Regulation ?? "";
         if (!name || seen.has(name)) continue;
         seen.add(name);
@@ -3520,7 +4852,7 @@ export default function ControlWorkspaceMockup() {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown.join(","), chosen, JSON.stringify(view)]);
+  }, [shown.join(","), chosen, JSON.stringify(views), JSON.stringify(colorBy)]);
 
   /*
    * What the legend lists. Taken from the marks that are drawn rather than
@@ -3529,11 +4861,20 @@ export default function ControlWorkspaceMockup() {
    * the legend and the map are then the same statement.
    */
   const legend = React.useMemo(() => {
-    const streams = new Map<PointStream, number>();
+    /*
+     * A mark's category is the layer's id while the layer is on one colour and
+     * `layer:value` while it is coloured by a column, so it is cut back apart
+     * here rather than tallied twice. Read off the marks and not off the views
+     * for the reason above: the key counts dots.
+     */
+    const tally = new Map<PointStream, Map<string, number>>();
     for (const point of points) {
-      if (point.category === "regulations") continue;
-      const stream = point.category as PointStream;
-      streams.set(stream, (streams.get(stream) ?? 0) + 1);
+      const stream = markStream(point.category);
+      if (!isStream(stream as LayerId)) continue;
+      const value = point.category.slice(stream.length + 1);
+      const values = tally.get(stream as PointStream) ?? new Map<string, number>();
+      values.set(value, (values.get(value) ?? 0) + 1);
+      tally.set(stream as PointStream, values);
     }
     const rules = new Map<RuleType, number>();
     for (const zone of zones) {
@@ -3544,10 +4885,36 @@ export default function ControlWorkspaceMockup() {
     return {
       // In the datasets' own order, not the order the views were added, so the
       // key does not reshuffle itself when a card is turned off and on.
-      streams: [...streams].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])),
+      groups: [...tally]
+        .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+        .map(([stream, values]): LegendGroup => {
+          let count = 0;
+          for (const [, many] of values) count += many;
+          return {
+            stream,
+            label: DATASETS.find((d) => d.id === stream)?.label ?? stream,
+            count,
+            // Commonest first, like the rules below: the one value worth
+            // reading on a map of a thousand dots is the one most of them are.
+            entries: [...values]
+              .filter(([value]) => value !== "")
+              .sort((a, b) => b[1] - a[1])
+              .map(([value, many]) => {
+                const style = markStyles[markKey(stream, value)];
+                return {
+                  value,
+                  count: many,
+                  color: style?.color ?? "#6b7280",
+                  badge: style?.badge,
+                  logo: style?.logo,
+                  logoKind: style?.logoKind,
+                };
+              }),
+          };
+        }),
       rules: [...rules].sort((a, b) => b[1] - a[1]),
     };
-  }, [points, zones]);
+  }, [points, zones, markStyles]);
 
   /*
    * The row the picked dot stands for. The layer's features carry a category
@@ -3558,19 +4925,29 @@ export default function ControlWorkspaceMockup() {
    */
   const picked = React.useMemo(() => {
     if (!pick) return null;
+    /*
+     * A zone is found by name, not by position: `posOf` gives nothing for a
+     * regulation, so the nearest-of-the-same-category search below would never
+     * match one. Searched across every regulation rather than only the shown
+     * ones, because the fill that was clicked is on screen by definition.
+     */
+    if (markStream(pick.category) === "regulations") {
+      const rows = DATASETS.find((d) => d.id === "regulations")?.rows ?? [];
+      return rows.find((row) => row.Regulation === pick.name) ?? null;
+    }
     let best: Row | null = null;
     let bestAway = 1e-3;
     // Across every shown view, not just the one being read: a dot the map
     // drew for a view sitting in the background still has to answer a click.
     const candidates = shown.flatMap((id) => {
       const { set: s, slice: sl } = viewOf(id);
-      return (id === chosen ? visible : sliceRows(s, sl)).map((row) => ({
+      return rowsOfView(id, views[s.id]).map((row) => ({
         row,
         dataset: s.id,
       }));
     });
     for (const { row, dataset } of candidates) {
-      if ((row._dataset ?? dataset) !== pick.category) continue;
+      if ((row._dataset ?? dataset) !== markStream(pick.category)) continue;
       const p = posOf(row);
       if (!p) continue;
       const away = Math.hypot(p[0] - pick.position[0], p[1] - pick.position[1]);
@@ -3584,12 +4961,50 @@ export default function ControlWorkspaceMockup() {
   }, [pick, shown.join(","), chosen, JSON.stringify(view)]);
 
   /*
+   * The table follows the map. A dot clicked in a layer the tray is not
+   * holding would light nothing, because the row is not in this table -- so
+   * the tray is pointed at that layer first. It is the same move the card's
+   * title makes, made by the map instead: there is one selection in this
+   * workspace, and either end of it can set it.
+   */
+  React.useEffect(() => {
+    if (!pick) return;
+    const id = viewId(markStream(pick.category) as Dataset, "all");
+    setChosen((was) => (was === id ? was : id));
+  }, [pick]);
+
+  /**
+   * Open a row's panel from the table.
+   *
+   * Routed through `pick` rather than through a second piece of state, so a
+   * row clicked in the table and a dot clicked on the map open the SAME panel
+   * -- one of them is the other, and a workspace where the table and the map
+   * each had their own idea of what was selected would be two workspaces. A
+   * row with nowhere to be drawn cannot be picked, which is the same rule the
+   * map already follows.
+   */
+  const openRow = (row: Row) => {
+    const dataset = (row._dataset ?? set.id) as Dataset;
+    if (dataset === "regulations") {
+      setPick({
+        position: [0, 0],
+        category: "regulations",
+        name: row.Regulation ?? "",
+      });
+      return;
+    }
+    const position = posOf(row);
+    if (!position) return;
+    setPick({ position, category: dataset });
+  };
+
+  /*
    * Which dataset the picked row belongs to. A row can be drawn for more than
    * one view at once, in which case `_datasets` is a pipe-joined list; the
    * panel is built for one, so the category the map reported wins -- it is the
    * layer the click actually landed on.
    */
-  const pickedDataset = (pick?.category ??
+  const pickedDataset = ((pick ? markStream(pick.category) : undefined) ??
     picked?._dataset ??
     (picked?._datasets ?? "").split("|")[0] ??
     "reports") as Dataset;
@@ -3604,29 +5019,129 @@ export default function ControlWorkspaceMockup() {
    */
   const pickPanel =
     picked && pick ? (
-      <PickPanel row={picked} dataset={pickedDataset} onClose={() => setPick(null)} />
+      <PickPanel
+        row={picked}
+        dataset={pickedDataset}
+        onClose={() => setPick(null)}
+      />
     ) : null;
 
   /*
-   * Opening a panel drops the card band to its strip.
+   * Clicking a dot opens the rows, in whichever shape the tray is set to.
    *
-   * The cards are how a case is found and the panel is how it is worked, and
-   * at 1440x900 there is not room to do both at full size: the tray is 356px
-   * of the 900 before a 340px panel is added beside the map. The strip keeps
-   * the count and the grip, so the band is one tap from coming back.
+   * The dot and the row are the same thing seen twice, so a click on one
+   * should land you on the other: the tray comes up if it was shut, the
+   * matching row or card lights up and scrolls itself into view, and the dot
+   * keeps a ring so the pair is obvious. The tray used to do the opposite in
+   * cards mode -- shutting itself to make room for the panel -- which hid the
+   * card the click had just singled out.
    */
   React.useEffect(() => {
     if (!pick) return;
     /* Both columns are anchored to the same corner, so only one is up. */
     setOpen(false);
-    /*
-     * Cards only. In list mode the tray is a table somebody is reading, and
-     * clicking a dot on the map is not a reason to close it -- the panel just
-     * comes up shorter instead, which `--tray` already makes it do.
-     */
-    if (mode === "cards") setTray((h) => (h <= TRAY_STRIP ? h : TRAY_STRIP));
+    if (tray <= TRAY_SHUT + 1) setTray(wished(openTray()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick?.position[0], pick?.position[1], pick?.category, mode]);
+
+  /*
+   * The tray hands back height the rows did not use.
+   *
+   * Filter a table down to four cases and the box that drew twelve is mostly
+   * empty: twelve rows' worth of the city hidden behind nothing. So after any
+   * render that can change how tall the rows are -- the filter, a hidden
+   * column, the density the room itself picked -- the tray measures the table
+   * and comes down to it, and goes back up as far as the height that was
+   * asked for when the rows need it again. Never past that: the tray growing
+   * on its own would be the one thing worse than empty rows.
+   *
+   * Not while a finger is down, where it would fight the drag.
+   */
+  React.useLayoutEffect(() => {
+    if (shut || dragging || mode !== "list") return;
+    const box = rowsBox.current;
+    if (!box) return;
+    const table = box.querySelector("table");
+    /* The table's own height, not the box's: the box clips, and a clipped
+       box measures itself as exactly as tall as it already is. */
+    const need = TRAY_GRIP + TRAY_HEAD + (table ? table.offsetHeight + 2 : 0);
+    /* No TRAY_MIN_OPEN here. That floor stops a DRAG leaving a sliver of a
+       table; a fit to two rows is not a sliver, it is two rows. */
+    const want = clampTray(
+      Math.max(TRAY_SHUT + 24, Math.min(wish.current || tray, need)),
+    );
+    if (Math.abs(want - tray) <= 2) return;
+    setTray(want);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shut, dragging, mode, tray, visible.length, room, columns.length]);
+
+  /*
+   * The drag, as a set of handlers rather than an element: the strip is drawn
+   * in one of two places depending on whether the rows are up, and both of
+   * them need these.
+   */
+  const drags = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { y: e.clientY, from: tray, moved: false };
+      setDragging(true);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const dy = d.y - e.clientY;
+      // A few pixels of slack, so a click that wobbles is still a click.
+      if (Math.abs(dy) > 3) d.moved = true;
+      setTray(clampTray(d.from + dy));
+    },
+    onPointerUp: () => {
+      const d = drag.current;
+      drag.current = null;
+      setDragging(false);
+      if (!d) return;
+      if (d.moved) return setTray(snapTray);
+      /* A click that did not move is a click: open, or shut again. */
+      toggleTray();
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+      setDragging(false);
+      setTray(snapTray);
+    },
+  };
+
+  /**
+   * The handle. One element, in one place in the tree, moved by a transform:
+   * it has to survive the tray opening under it, and a handle that unmounted
+   * and remounted somewhere else mid-drag took the pointer capture with it.
+   *
+   * Shut, it sits at the tray's top edge with a 32px touch box reaching up
+   * over the map, which costs no layout and keeps TRAY_GRIP honest. Open, it
+   * slides down past the bar to straddle the rows' top edge -- and the touch
+   * box goes, because down there it would be reaching into the bar's buttons
+   * above it and the table's own sort menus below.
+   */
+  const strip = () => (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize the table"
+      title="Drag to resize"
+      {...drags}
+      className={cn(
+        "group relative z-10 flex h-4 shrink-0 cursor-ns-resize touch-none items-center justify-center",
+        !dragging && "transition-transform duration-150 ease-out",
+        shut
+          ? "before:absolute before:inset-x-0 before:-top-2 before:h-8 before:content-['']"
+          : "translate-y-[56px]",
+      )}
+    >
+      <span className="bg-card/90 text-muted-foreground group-hover:text-foreground group-hover:border-foreground/30 flex h-4 w-12 items-center justify-center rounded-full border shadow-sm backdrop-blur transition-colors">
+        <GripHorizontal className="size-3.5" />
+      </span>
+    </div>
+  );
 
   const panel = open ? (
     <SlicePanel
@@ -3634,7 +5149,7 @@ export default function ControlWorkspaceMockup() {
       slice={slice}
       onClose={() => setOpen(false)}
       onFilter={() => {
-        setTray((h) => (h <= TRAY_SHUT + 1 ? openTray() : h));
+        if (tray <= TRAY_SHUT + 1) setTray(wished(openTray()));
         setOpen(false);
       }}
     />
@@ -3644,28 +5159,35 @@ export default function ControlWorkspaceMockup() {
     <div
       className="bg-background relative isolate h-dvh w-full overflow-hidden"
       /*
-       * The two numbers everything on the map's edges reads. `--tray` lifts
+       * The one number everything on the map's edges reads: `--tray` lifts
        * the credit line and the zoom stack above the tray at whatever height
-       * it has been dragged to; `--sheet` moves them left of the slice sheet
-       * when one is open. Written here because this is the one component
-       * that knows both, and read through CSS because the map's furniture is
-       * MapLibre's own markup, not ours.
+       * it has been dragged to. Written here because this is the one
+       * component that knows it, and read through CSS because the map's
+       * furniture is MapLibre's own markup, not ours.
+       *
+       * The right-hand panel no longer moves them. The zoom stack and the
+       * basemap tile belong to the window's right edge, not to whatever is
+       * open in front of it, so the panel is capped short of them instead --
+       * see its `max-h`, which reserves their height plus a gutter.
        */
       style={
         {
           "--tray": `${tray + GUTTER}px`,
-          /* Either column pushes the map's furniture left, and they sit in the
-             same place, so one of them is as wide as both. */
-          "--sheet": open || pickPanel ? "21.75rem" : "0px",
         } as React.CSSProperties
       }
     >
-      <ControlMap points={points} zones={zones} pick={pick} onPick={setPick} />
+      <ControlMap
+        points={points}
+        zones={zones}
+        pick={pick}
+        onPick={setPick}
+        markStyles={markStyles}
+      />
 
       {pickPanel}
 
       <MapLegend
-        streams={legend.streams}
+        groups={legend.groups}
         rules={legend.rules}
         open={legendOpen}
         onToggle={() => setLegendOpen((was) => !was)}
@@ -3677,7 +5199,7 @@ export default function ControlWorkspaceMockup() {
        * clicks of its own, so a drag that starts in the gap between two
        * controls still pans the city underneath.
        */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-14 items-center gap-2 px-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-17 items-start gap-2 px-4 pt-4">
         <div className="flex min-w-0 grow basis-1/3 items-center">
           {/*
            * The menu and the page's name in one chip, rather than a bare icon
@@ -3703,52 +5225,62 @@ export default function ControlWorkspaceMockup() {
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
-          <InputGroupInput placeholder="Search a vehicle, a case or a zone" aria-label="Search" />
+          <InputGroupInput
+            placeholder="Search a vehicle, a case or a zone"
+            aria-label="Search"
+          />
         </InputGroup>
 
-        {/* Add view balances the bar's left chip, and sits at the end of the
-            row the way "new" sits at the end of a list everywhere else. */}
-        <div className="flex grow basis-1/3 justify-end">
-          <AddViewMenu
-            recent={recent.filter((id) => !cards.includes(id))}
-            onAdd={addView}
-            onBrowse={() => setBrowsing(true)}
-          />
-        </div>
+        {/* The right third stays empty, so the search box keeps the middle.
+            There is nothing to add any more: the four layers ARE the four
+            datasets, and what used to be a saved view is a filter you press. */}
+        <div className="flex grow basis-1/3 justify-end" />
       </div>
-
-      <AddViewDialog open={browsing} onOpenChange={setBrowsing} already={cards} onAdd={addView} />
 
       {/* The cards, clear of the bar above them. */}
       <div
         className={cn(
-          "absolute top-16 left-3 z-10 flex flex-wrap items-start gap-2",
+          // `items-start`, not `items-stretch`: a card that grows under the
+          // pointer must grow alone. Stretched, hovering one would make all
+          // four tall, which is the opposite of what collapsing them was for.
+          "absolute top-17 left-4 z-10 flex flex-wrap items-start gap-2",
           // Bounded on the right so the cards wrap at a narrow width instead
           // of sliding under the sheet.
-          open ? "right-[22.5rem]" : "right-3",
+          open ? "right-[23rem]" : "right-4",
         )}
       >
         {cards.map((id) => {
           const { set: s, slice: sl } = viewOf(id);
           return (
-            <ViewCard
+            <LayerCard
               key={id}
               set={s}
-              slice={sl}
-              value={sliceRows(s, sl).length}
+              view={views[s.id]}
+              value={rowsOfView(id, views[s.id]).length}
+              total={s.rows.length}
               shown={shown.includes(id)}
               chosen={id === chosen}
-              last={cards.length <= 1}
               onChoose={() => {
-                if (id !== chosen) clear();
                 setChosen(id);
                 setPick(null);
                 setOpen(true);
               }}
               onToggleShown={() =>
-                setShown((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))
+                setShown((all) =>
+                  all.includes(id) ? all.filter((x) => x !== id) : [...all, id],
+                )
               }
-              onRemove={() => removeView(id)}
+              onFilter={(col, next) => onFilter(s.id, col, next)}
+              onReplace={(next) => onReplace(s.id, next)}
+              onClear={() => clear(s.id)}
+              colorBy={colorBy[s.id]}
+              onColorBy={(column) =>
+                setColorBy((all) => ({ ...all, [s.id]: column }))
+              }
+              pinned={openCard === s.id}
+              onPin={() =>
+                setOpenCard((was) => (was === s.id ? null : s.id))
+              }
             />
           );
         })}
@@ -3772,154 +5304,167 @@ export default function ControlWorkspaceMockup() {
        */}
       <div
         className={cn(
-          "bg-card absolute right-3 bottom-3 left-3 z-30 flex flex-col overflow-hidden rounded-xl border shadow-lg",
-          !dragging && "transition-[height] duration-150 ease-out motion-reduce:transition-none",
+          "absolute right-4 bottom-4 left-4 z-30 flex flex-col overflow-hidden",
+          !dragging &&
+            "transition-[height] duration-150 ease-out motion-reduce:transition-none",
         )}
         style={{ height: tray }}
       >
-        <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize the table"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = { y: e.clientY, from: tray, moved: false };
-            setDragging(true);
-          }}
-          onPointerMove={(e) => {
-            const d = drag.current;
-            if (!d) return;
-            const dy = d.y - e.clientY;
-            // A few pixels of slack, so a click that wobbles is still a click.
-            if (Math.abs(dy) > 3) d.moved = true;
-            setTray(clampTray(d.from + dy));
-          }}
-          onPointerUp={() => {
-            const d = drag.current;
-            drag.current = null;
-            setDragging(false);
-            if (!d) return;
-            if (d.moved) setTray(snapTray);
-            else toggleTray();
-          }}
-          onPointerCancel={() => {
-            drag.current = null;
-            setDragging(false);
-            setTray(snapTray);
-          }}
-          className="group flex h-4 shrink-0 cursor-ns-resize touch-none items-center justify-center"
-        >
-          <span className="bg-border group-hover:bg-foreground/40 h-1 w-10 rounded-full transition-colors" />
-        </div>
+        {strip()}
 
         {/*
-         * The tray's header names the view it is holding rather than offering
-         * four tabs. The tabs were the thing this redesign took out: picking
-         * a dataset and then narrowing it was two steps for one decision, and
-         * the cards above already are that decision, made and counted.
+         * One panel, whose head is the bar and whose body is the rows.
+         *
+         * The bar used to be three controls standing on the basemap behind a
+         * text-shadow, with nothing under them: shut, the tray was an
+         * invisible grip and a pill floating mid-map. A panel edge you can
+         * pull is a thing; three buttons on a photograph are not. So the bar
+         * is always a surface, and opening the tray grows it downwards into
+         * the rows rather than conjuring a second surface beside it.
          */}
-        <div className="flex h-13 shrink-0 items-center gap-2 px-4 pb-2.5">
-          <Badge variant="outline" className="gap-1.5 px-1.5 font-normal">
-            <Mark layer={set.id} />
-            {set.label}
-          </Badge>
-          <span className="truncate text-sm font-medium">{slice.label}</span>
-          <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
-            {visible.length}
-          </span>
-          <div className="ml-auto flex items-center gap-2">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            className="flex shrink-0 items-center gap-2"
+            style={{ height: TRAY_HEAD }}
+          >
+            {/*
+             * Opening and shutting first, then the shape the rows come in:
+             * the two controls that decide WHAT is under the bar, in reading
+             * order, at the edge the eye starts from. The columns, which
+             * only trim what is already there, keep the far end.
+             */}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={!shut}
+              onClick={toggleTray}
+              className="bg-card/90 pointer-coarse:h-11 backdrop-blur"
+            >
+              {shut ? (
+                <ChevronUp data-icon="inline-start" />
+              ) : (
+                <ChevronDown data-icon="inline-start" />
+              )}
+              {shut ? "Show" : "Hide"} {mode === "cards" ? "cards" : "table"}
+            </Button>
+
             {/*
              * The two shapes the same rows come in. A segmented pair and not
              * a tab, because this is not another place to be -- the view, the
              * filters and the count all stay exactly as they are and only the
-             * arrangement under them changes.
+             * arrangement under them changes. It stays while the tray is
+             * shut, because it says what "Show" will show.
              */}
-            {shut ? null : (
-              <ToggleGroup
-                size="sm"
-                variant="outline"
-                spacing={0}
-                value={[mode]}
-                onValueChange={(next) => {
-                  const picked = next[0];
-                  if (picked !== "list" && picked !== "cards") return;
-                  if (picked === mode) return;
-                  // The table's height is the user's; give it back on the way out.
-                  if (picked === "cards") listTray.current = tray;
-                  setMode(picked);
-                  setTray(
+            <ToggleGroup
+              size="sm"
+              variant="outline"
+              spacing={0}
+              value={[mode]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked !== "list" && picked !== "cards") return;
+                if (picked === mode) return;
+                // The table's height is the user's; give it back on the way out.
+                if (picked === "cards") listTray.current = tray;
+                setMode(picked);
+                if (shut) return;
+                setTray(
+                  wished(
                     picked === "cards"
                       ? cardsTray()
-                      : clampTray(listTray.current || Math.round(window.innerHeight * 0.5)),
-                  );
-                }}
-                aria-label="How the rows are shown"
-              >
-                <ToggleGroupItem
-                  value="list"
-                  title="As a table"
-                  aria-label="As a table"
-                  className="pointer-coarse:size-11 size-8 p-0"
-                >
-                  <Rows3 className="size-4" />
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="cards"
-                  title="As cards, newest first"
-                  aria-label="As cards, newest first"
-                  className="pointer-coarse:size-11 size-8 p-0"
-                >
-                  <GalleryHorizontal className="size-4" />
-                </ToggleGroupItem>
-              </ToggleGroup>
-            )}
-            <Button variant="outline" size="sm" className="pointer-coarse:h-11">
-              <Download data-icon="inline-start" />
-              Export CSV
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={shut ? "Show the table" : "Hide the table"}
-              aria-expanded={!shut}
-              className="pointer-coarse:size-11"
-              onClick={toggleTray}
+                      : clampTray(
+                          listTray.current ||
+                            Math.round(window.innerHeight * 0.5),
+                        ),
+                  ),
+                );
+              }}
+              aria-label="How the rows are shown"
             >
-              {shut ? <ChevronUp /> : <ChevronDown />}
-            </Button>
-          </div>
-        </div>
+              <ToggleGroupItem
+                value="list"
+                title="As a table"
+                aria-label="As a table"
+                className="pointer-coarse:size-11 size-8 p-0"
+              >
+                <Rows3 className="size-4" />
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="cards"
+                title="As cards, newest first"
+                aria-label="As cards, newest first"
+                className="pointer-coarse:size-11 size-8 p-0"
+              >
+                <GalleryHorizontal className="size-4" />
+              </ToggleGroupItem>
+            </ToggleGroup>
 
-        {shut ? null : (
-          <>
-            <FilterBar
-              set={set}
-              base={sliceRows(set, slice)}
-              view={view}
-              onFilter={onFilter}
-              onBound={onBound}
-              onReplace={onReplace}
-              onClear={clear}
-            />
-            {mode === "cards" ? (
-              <div className="min-h-0 flex-1">
-                <RowCarousel set={set} rows={newestFirst(visible)} />
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-auto">
-                <Rows
-                  rows={visible}
-                  dataset={set.id}
-                  headerFilters
-                  view={view}
-                  onFilter={onFilter}
-                  onSort={onSort}
+            <div className="ml-auto flex items-center gap-2">
+              {shut || mode !== "list" ? null : (
+                <ColumnsMenu
+                  set={set}
+                  hidden={hiddenColumns[set.id]}
+                  onToggle={(column) => toggleColumn(set.id, column)}
+                  onReset={() =>
+                    setHiddenColumns((all) => ({
+                      ...all,
+                      [set.id]: HIDDEN_AT_FIRST[set.id],
+                    }))
+                  }
                 />
-              </div>
-            )}
-          </>
-        )}
+              )}
+            </div>
+          </div>
+
+
+          {shut ? null : mode === "cards" ? (
+            <div className="min-h-0 flex-1">
+              <RowCarousel
+                set={set}
+                rows={newestFirst(visible)}
+                highlight={picked}
+                room={room}
+              />
+            </div>
+          ) : (
+            /*
+             * The table alone keeps a box. Not the tray and not the bar --
+             * a table IS a bounded thing: rows that line up across columns
+             * stop being a table the moment their edges are ragged, and the
+             * stroke is what says where the last column ends rather than
+             * where the window does. Cards need none of this, which is why
+             * they get none.
+             *
+             * Two elements, because one cannot do both: the outer clips the
+             * corners, the inner scrolls. Rounding a scroll container
+             * instead would square the corners off again the moment the
+             * rows overflow it.
+             */
+            <div
+              ref={rowsBox}
+              /*
+               * No `flex-1`: the box is as tall as its rows and no taller, so
+               * a filtered table ends after its last row instead of drawing
+               * an empty field under it. Flex shrink still caps it at the
+               * tray, and the scroller inside takes over from there.
+               */
+              className="bg-card/90 min-h-0 overflow-hidden rounded-lg border shadow-sm backdrop-blur"
+            >
+              <Rows
+                rows={visible}
+                dataset={set.id}
+                headerFilters
+                view={view}
+                onFilter={setFilter}
+                onSort={setSort}
+                onOpen={openRow}
+                hidden={hiddenColumns[set.id]}
+                highlight={picked}
+                room={room}
+              />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

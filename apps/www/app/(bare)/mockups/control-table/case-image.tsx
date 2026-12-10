@@ -36,41 +36,98 @@ import { cn } from "@/registry/vianova/lib/utils";
  * trusting the page.
  */
 const PHOTO_BY_REASON: Record<string, string[]> = {
-  "Fallen over": ["pavement.jpg", "grass.jpg"],
-  "Bad parking": ["doorway.jpg", "grass.jpg"],
-  "Obstruction of traffic": ["cyclelane.jpg", "pavement.jpg"],
-  "Blocking a ramp": ["kerb.jpg", "cyclelane.jpg"],
-  Vandalism: ["hedge.jpg", "grass.jpg"],
+  /* Lying flat. Not `grass` (upright) and not `doorway` (leaning). */
+  "Fallen over": ["pavement.jpg", "cyclelane.jpg"],
+  /* Standing, but somewhere it has no business standing. */
+  "Bad parking": ["doorway.jpg", "grass.jpg", "kerb.jpg"],
+  /* Across a lane or a footway, in somebody's path. */
+  "Obstruction of traffic": ["cyclelane.jpg", "pavement.jpg", "kerb.jpg"],
+  /* `kerb` is the tactile crossing ramp itself. */
+  "Blocking a ramp": ["kerb.jpg", "doorway.jpg"],
+  /* `hedge` is the only one that shows a vehicle actually thrown about. */
+  Vandalism: ["hedge.jpg"],
+};
+
+/**
+ * The same idea for an infringement, keyed off the rule being broken rather
+ * than a citizen's words, because an infringement has no citizen behind it.
+ */
+/**
+ * A vehicle row claims nothing about why it is there, only what state it is
+ * in -- so the one thing the picture must not contradict is the chip beside
+ * it. A card reading "Parked" over a scooter lying flat argues with itself.
+ */
+const PHOTO_BY_STATE: Record<string, string[]> = {
+  Parked: ["grass.jpg", "doorway.jpg"],
+  Maintenance: ["hedge.jpg", "pavement.jpg"],
+};
+
+const PHOTO_BY_RULE: Record<string, string[]> = {
+  "No parking": ["doorway.jpg", "kerb.jpg", "grass.jpg"],
+  "No go": ["grass.jpg", "hedge.jpg"],
+  "Low speed": ["cyclelane.jpg", "pavement.jpg"],
+  Parking: ["pavement.jpg", "grass.jpg"],
 };
 
 /** Everything in the pool, for padding a set out to a believable count. */
-const ALL_PHOTOS = ["pavement.jpg", "doorway.jpg", "kerb.jpg", "cyclelane.jpg", "grass.jpg", "hedge.jpg"];
+const ALL_PHOTOS = [
+  "pavement.jpg",
+  "doorway.jpg",
+  "kerb.jpg",
+  "cyclelane.jpg",
+  "grass.jpg",
+  "hedge.jpg",
+];
 
 const href = (file: string) => `/mockups/photos/${file}`;
 
+/** A stable number from a string, so a row keeps the same pictures. */
+const seedOf = (text: string): number =>
+  [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
 /**
- * The photographs attached to a row, in the order they were uploaded.
+ * The photographs attached to a row.
  *
- * Only a citizen's report has any. An officer raises a case from the street
- * with the vehicle in front of them and an automatic one has no human at all,
- * so both get an empty set and fall through to Street View -- which is a real
- * property of the data and not a gap in the mockup. Five of the twelve reports
- * are officer-raised and one is automatic, so both states are on screen in any
- * session, which is the point.
+ * Every device gets one. The earlier draft gave photographs only to a
+ * citizen's report, on the grounds that an officer standing in front of the
+ * vehicle has no upload to make -- true of the data, but it left most cards
+ * showing a drawn stand-in, and a drawn stand-in beside a real photograph
+ * reads as a missing asset rather than as a deliberate difference. So the
+ * cards carry photographs throughout and the drawing is gone from them.
+ *
+ * A regulation is the one exception: it is an area, not a device standing
+ * somewhere, so there is nothing to photograph and it keeps the plain card.
+ *
+ * The picture still has to agree with the words beside it, so the set is keyed
+ * off whatever the row says about itself -- a report's `Reason`, an
+ * infringement's rule -- and only falls back to the pool for a vehicle row,
+ * which claims nothing about its own state beyond where it is parked.
  */
 export function photosOf(row: Record<string, string>): string[] {
-  if (row.Origin !== "Citizen") return [];
-  const reason = row.Reason ?? "";
-  const first = PHOTO_BY_REASON[reason];
-  if (!first) return [];
+  const ref = row["Case #"] ?? row.Ref ?? row.Vehicle;
+  if (!ref) return [];
+
+  const rule = row._regType ?? (row.Regulation ?? "").split(" \u2014 ")[0] ?? "";
+  const first =
+    PHOTO_BY_REASON[row.Reason ?? ""] ??
+    PHOTO_BY_RULE[rule] ??
+    PHOTO_BY_STATE[row.State ?? ""];
+
   /*
-   * A stable count per case, so the "1 / 3" counter does not change under the
-   * reader between renders. Seeded off the case number rather than Math.random
-   * for the same reason the Street View scenery is seeded off its coordinates.
+   * A stable count per row, so the "1 / 3" counter does not change under the
+   * reader between renders. Seeded off the row's own reference rather than
+   * Math.random for the same reason the Street View scenery is seeded off its
+   * coordinates.
    */
-  const seed = [...(row["Case #"] ?? reason)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const seed = seedOf(ref);
   const count = 1 + (seed % 3);
-  const set = [...first];
+  /*
+   * Rotated, not taken from the front: two rows with the same reason sat side
+   * by side in the tray showing the same photograph, which reads as a bug
+   * rather than as a coincidence.
+   */
+  const turn = first ? seed % first.length : 0;
+  const set = first ? [...first.slice(turn), ...first.slice(0, turn)] : [];
   for (let i = 0; set.length < count; i += 1) {
     const candidate = ALL_PHOTOS[(seed + i * 5) % ALL_PHOTOS.length];
     if (candidate && !set.includes(candidate)) set.push(candidate);
@@ -93,17 +150,26 @@ export function CaseImage({
   photos,
   street,
   label,
+  photoAlt,
   height,
   rounded = "top",
   controls = true,
   mapsHref,
   className,
+  source: controlledSource,
+  onSourceChange,
   children,
 }: {
   photos: string[];
   /** The Street View box to show instead, or null where there is none. */
   street: React.ReactNode;
   label?: string;
+  /**
+   * What the photograph is, when "reported at" would be a lie -- an
+   * infringement and a vehicle row both have a picture and neither has a
+   * citizen behind it.
+   */
+  photoAlt?: string;
   /** A fixed height, or "fill" to take the whole of a sized parent. */
   height: number | "fill";
   rounded?: "top" | "all";
@@ -111,24 +177,46 @@ export function CaseImage({
   controls?: boolean;
   mapsHref?: string;
   className?: string;
+  /**
+   * Which source is showing, when the caller needs to know.
+   *
+   * The panel has to: in Street View, Google's attribution and the "shows the
+   * place, not the vehicle" line take the foot of the frame, which is exactly
+   * where the floating headline sits in photo mode. One of them has to move, so
+   * the panel moves the headline below the image -- and it can only do that if
+   * it is told which source is up. A card passes neither and the frame keeps
+   * the state itself.
+   */
+  source?: Source;
+  onSourceChange?: (source: Source) => void;
   /** The scrim and whatever floats on it. */
   children?: React.ReactNode;
 }) {
   const hasPhotos = photos.length > 0;
   const hasStreet = Boolean(street);
-  const [source, setSource] = React.useState<Source>(hasPhotos ? "photo" : "street");
+  const [ownSource, setOwnSource] = React.useState<Source>(
+    hasPhotos ? "photo" : "street",
+  );
+  const source = controlledSource ?? ownSource;
+  const setSource = (next: Source) => {
+    setOwnSource(next);
+    onSourceChange?.(next);
+  };
   const [index, setIndex] = React.useState(0);
 
   /* A different case took the frame over: start again at its first photo. */
   const key = photos.join("|");
   React.useEffect(() => {
-    setSource(hasPhotos ? "photo" : "street");
+    setOwnSource(hasPhotos ? "photo" : "street");
+    onSourceChange?.(hasPhotos ? "photo" : "street");
     setIndex(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, hasPhotos]);
 
   const showPhoto = source === "photo" && hasPhotos;
   const current = photos[Math.min(index, photos.length - 1)];
-  const step = (by: number) => setIndex((i) => (i + by + photos.length) % photos.length);
+  const step = (by: number) =>
+    setIndex((i) => (i + by + photos.length) % photos.length);
 
   return (
     <div
@@ -145,11 +233,16 @@ export function CaseImage({
            add a round trip to a mockup that is going to be thrown away. */
         <img
           src={current}
-          alt={label ? `Photo reported at ${label}` : "Photo from the report"}
+          alt={
+            photoAlt ??
+            (label ? `Photo reported at ${label}` : "Photo from the report")
+          }
           className="size-full object-cover"
         />
       ) : (
-        <div className="size-full [&>*]:size-full [&>*]:rounded-none [&>*]:border-0">{street}</div>
+        <div className="size-full [&>*]:size-full [&>*]:rounded-none [&>*]:border-0">
+          {street}
+        </div>
       )}
 
       {/* The gradient and whatever the caller floats on it. Under the controls
