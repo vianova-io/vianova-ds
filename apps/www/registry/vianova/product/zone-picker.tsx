@@ -839,7 +839,7 @@ function ZonePickerBody({
             scrolls away stops being a switcher, and a 3px focus ring drawn
             4px below the top edge of an `overflow-y-auto` ancestor is clipped
             -- which is the defect the focus-ring suite exists to catch. */}
-        <TabsList aria-label="Zone source" className="mx-4 my-3 w-auto">
+        <TabsList aria-label="Zone source" fill className="mx-4 my-3">
           {SOURCES.map((s) =>
             // Drawing is only offered when there is a map to draw on.
             s.value === "draw" && !onDraw ? null : (

@@ -166,7 +166,10 @@ import {
   useTableView,
   type ViewColumn,
 } from "@/registry/vianova/patterns/table-settings";
-import { StatusBadge } from "@/registry/vianova/patterns/status-badge";
+import {
+  StatusBadge,
+  type StatusTone,
+} from "@/registry/vianova/patterns/status-badge";
 import { TableCard } from "@/registry/vianova/patterns/table-card";
 import { TagInput } from "@/registry/vianova/patterns/tag-input";
 import {
@@ -3466,6 +3469,332 @@ function SentToDialog({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Sent log                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What became of one e-mail the alert tried to send.
+ *
+ * Four outcomes, because "did it send" is the question the log exists to
+ * answer and three of the four answers are "no, and here is why". An alert
+ * that looks quiet is nearly always quiet for one of these reasons rather
+ * than broken, and a log that only listed the e-mails that went out would
+ * leave the other three invisible -- which is exactly the state people open
+ * a log to get out of.
+ */
+export type SendOutcome = "sent" | "empty" | "capped" | "failed";
+
+const SEND_OUTCOMES: Record<SendOutcome, { label: string; tone: StatusTone }> =
+  {
+    sent: { label: "Sent", tone: "success" },
+    /* Said in words, not as a blank row. A check that ran and found nothing
+       is the single most common thing an hourly alert does, and it is the
+       proof the alert is working -- which an empty line would read as the
+       opposite. */
+    empty: { label: "Nothing to send", tone: "neutral" },
+    capped: { label: "Held by the cap", tone: "warning" },
+    failed: { label: "Failed", tone: "destructive" },
+  };
+
+/** One line of the log. */
+export type SendEntry = {
+  id: string;
+  /** When the check ran, ISO 8601. */
+  at: string;
+  /** Vehicles in the e-mail. Zero for every outcome but `sent`. */
+  matches: number;
+  /** Addresses it went to. Zero unless it sent. */
+  recipients: number;
+  outcome: SendOutcome;
+  /** `failed` only: what the mail server said. */
+  note?: string;
+};
+
+/**
+ * A stable number in [0, 1) from a string.
+ *
+ * The log is sample data, and sample data that is random is sample data that
+ * moves under the visual tests. Seeded on the alert's id and the entry's
+ * index instead, so the same alert draws the same log on every build and a
+ * baseline can be trusted.
+ */
+function seeded(seed: string) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+/** How long one cadence step is, in ms. */
+function stepMs(schedule: AlertSchedule) {
+  if (schedule.mode === "hourly") return 3_600_000;
+  const every = schedule.every ?? 1;
+  const unit = schedule.unit ?? "day";
+  const day = 86_400_000;
+  return every * (unit === "week" ? 7 * day : unit === "month" ? 30 * day : day);
+}
+
+/**
+ * The alert's history, walked backwards from the last time it ran.
+ *
+ * Built rather than stored: the model carries `lastSentAt` and
+ * `sentLastWeek`, and a log invented from those two is consistent with what
+ * the row already claims -- which a hand-written list of entries would drift
+ * from the moment anybody edited the sample.
+ */
+function sentLog(alert: Alert): SendEntry[] {
+  if (!alert.lastSentAt) return [];
+  const last = Date.parse(alert.lastSentAt);
+  const step = stepMs(alert.schedule);
+  // Enough to fill the dialog and scroll a little, never so many that a
+  // demo's dialog becomes a performance question.
+  const count = alert.schedule.mode === "hourly" ? 40 : 14;
+  const cap = alert.schedule.dailyCap;
+
+  return Array.from({ length: count }, (_, i) => {
+    const at = new Date(last - i * step).toISOString();
+    const r = seeded(`${alert.id}:${i}`);
+    // The first line is the send the row's "Last sent" names, so the log and
+    // the row can never disagree about the most recent one.
+    const outcome: SendOutcome =
+      i === 0
+        ? "sent"
+        : r < 0.04
+          ? "failed"
+          : cap !== undefined && r < 0.12
+            ? "capped"
+            : r < 0.38
+              ? "empty"
+              : "sent";
+    const sent = outcome === "sent";
+    return {
+      id: `${alert.id}-send-${i}`,
+      at,
+      matches: sent ? 1 + Math.round(r * 60) : 0,
+      recipients: sent
+        ? alert.recipientIds.length + alert.extraEmails.length
+        : 0,
+      outcome,
+      note:
+        outcome === "failed"
+          ? "Mailbox full at one address; the rest were delivered."
+          : undefined,
+    };
+  });
+}
+
+type LogFilter = "all" | SendOutcome;
+
+const LOG_FILTERS: Record<LogFilter, string> = {
+  all: "Everything",
+  sent: "Sent",
+  empty: "Nothing to send",
+  capped: "Held by the cap",
+  failed: "Failed",
+};
+
+/**
+ * What the alert actually did, e-mail by e-mail.
+ *
+ * "Last sent" on the row says when it ran; this says what happened the other
+ * times, which is the question behind nearly every "is this alert working?"
+ * -- an hourly alert with nothing to report looks identical to a broken one
+ * from the list, and only the log tells them apart.
+ *
+ * Opened by the "Last sent" cell, the way the recipient list is opened by
+ * the chip in its own column: the cell that raises the question is the cell
+ * that answers it.
+ */
+function SentLogDialog({
+  alert,
+  onOpenChange,
+  onOpenAlert,
+}: {
+  alert: Alert | null;
+  onOpenChange: (open: boolean) => void;
+  onOpenAlert: (id: string) => void;
+}) {
+  const [filter, setFilter] = React.useState<LogFilter>("all");
+  // A different alert is a different log: a filter set on one must not hide
+  // half of the next one without the reader having asked for it.
+  React.useEffect(() => setFilter("all"), [alert?.id]);
+
+  const entries = React.useMemo(
+    () => (alert ? sentLog(alert) : []),
+    [alert],
+  );
+  const visible =
+    filter === "all" ? entries : entries.filter((e) => e.outcome === filter);
+  const sentCount = entries.filter((e) => e.outcome === "sent").length;
+
+  return (
+    <Dialog open={alert !== null} onOpenChange={onOpenChange}>
+      {/* Wider than the recipient dialog and capped in height: this is a
+          table, and a table that has to wrap its own columns is a list of
+          fragments. */}
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Sent log</DialogTitle>
+          <DialogDescription>
+            {alert?.name}
+            {entries.length > 0 ? (
+              <>
+                {" · "}
+                {plural(sentCount, "e-mail", "e-mails")} out of{" "}
+                {plural(entries.length, "check", "checks")}
+              </>
+            ) : null}
+          </DialogDescription>
+        </DialogHeader>
+
+        {entries.length === 0 ? (
+          /* Not an error, and not empty either: it has simply not run yet,
+             and the one useful thing to do about that is on the alert. */
+          <Empty className="min-h-fit border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <BellRing />
+              </EmptyMedia>
+              <EmptyTitle>Nothing sent yet</EmptyTitle>
+              <EmptyDescription>
+                {alert?.on
+                  ? "This alert has not matched anything since it was made."
+                  : "This alert is switched off, so it is not being checked."}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                items={LOG_FILTERS}
+                value={filter}
+                onValueChange={(v) => setFilter((v ?? "all") as LogFilter)}
+              >
+                <SelectTrigger className="w-48" aria-label="Outcome">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(LOG_FILTERS) as LogFilter[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {LOG_FILTERS[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {/* The cap is said once, here, rather than on each of the rows
+                  it held back: it is a setting of the alert, and a line
+                  repeated down a log stops being read by the third row. */}
+              <p className="text-muted-foreground text-xs">
+                {alert?.schedule.dailyCap !== undefined
+                  ? `at most ${plural(alert.schedule.dailyCap, "e-mail", "e-mails")} a day · `
+                  : null}
+                times are {SCOPE_TIME_ZONE}
+              </p>
+            </div>
+
+            <div className="max-h-80 overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {/* The header stays put: a log is read by scrolling, and
+                        a column heading that scrolls away takes the meaning
+                        of every number under it with it. */}
+                    <TableHead className="bg-popover sticky top-0 z-10 w-40">
+                      When
+                    </TableHead>
+                    <TableHead className="bg-popover sticky top-0 z-10">
+                      Outcome
+                    </TableHead>
+                    <TableHead className="bg-popover sticky top-0 z-10 w-24 text-right">
+                      Vehicles
+                    </TableHead>
+                    <TableHead className="bg-popover sticky top-0 z-10 w-24 text-right">
+                      Sent to
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.length === 0 ? (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell
+                        colSpan={4}
+                        className="text-muted-foreground py-6 text-center"
+                      >
+                        Nothing {LOG_FILTERS[filter].toLowerCase()} in this
+                        stretch of the log.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    visible.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell className="text-muted-foreground tabular-nums">
+                          <RelativeTime
+                            iso={entry.at}
+                            now={NOW}
+                            timeZone={SCOPE_TZ}
+                            display="exact"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <span className="flex min-w-0 flex-col items-start gap-1">
+                            <StatusBadge
+                              tone={SEND_OUTCOMES[entry.outcome].tone}
+                              className="font-normal"
+                            >
+                              {SEND_OUTCOMES[entry.outcome].label}
+                            </StatusBadge>
+                            {/* Only a failure has anything more to say, and
+                                it is the one line somebody has to act on. */}
+                            {entry.note ? (
+                              <span className="text-muted-foreground text-xs">
+                                {entry.note}
+                              </span>
+                            ) : null}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {entry.matches > 0 ? (
+                            entry.matches
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {entry.recipients > 0 ? (
+                            entry.recipients
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (alert) onOpenAlert(alert.id);
+            }}
+          >
+            Open the alert
+          </Button>
+          <Button onClick={() => onOpenChange(false)}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** What the alerts list can show. Name and On are what make it a list. */
 const ALERT_COLUMNS: ViewColumn[] = [
   { id: "name", label: "Name", locked: true },
@@ -3517,6 +3846,8 @@ function AlertList({
   const [on, setOn] = React.useState<OnFilter>("all");
   /** The alert whose whole recipient list is open. */
   const [listing, setListing] = React.useState<string | null>(null);
+  /** The alert whose sent log is open. */
+  const [logging, setLogging] = React.useState<string | null>(null);
   const view = useTableView(ALERT_COLUMNS, { selection: true, dates: true });
   const selecting = view.selecting;
   const [selected, setSelected] = React.useState<string[]>([]);
@@ -3544,6 +3875,7 @@ function AlertList({
   };
 
   const listed = listing ? alerts.find((a) => a.id === listing) : undefined;
+  const logged = logging ? alerts.find((a) => a.id === logging) : undefined;
 
   // An alert filtered out from under a tick must not stay ticked, or Delete
   // would remove something the user can no longer see.
@@ -3845,13 +4177,30 @@ function AlertList({
                         ) : null}
                         {view.shows("lastSent") ? (
                         <TableCell>
-                          <RelativeTime
-                            iso={alert.lastSentAt}
-                            now={NOW}
-                            timeZone={SCOPE_TZ}
-                            display={view.dates}
-                            never="Never sent"
-                          />
+                          {/* When it last ran is also the way into what it
+                              did the other times -- the same move as "+ N
+                              more" in Sent to. An alert that has never sent
+                              has no log to open, so that one stays text. */}
+                          {alert.lastSentAt ? (
+                            <button
+                              type="button"
+                              onClick={() => setLogging(alert.id)}
+                              data-slot="alert-sent-log"
+                              aria-label={`Sent log for ${alert.name}`}
+                              className="text-muted-foreground hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 truncate rounded underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+                            >
+                              <RelativeTime
+                                iso={alert.lastSentAt}
+                                now={NOW}
+                                timeZone={SCOPE_TZ}
+                                display={view.dates}
+                              />
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              Never sent
+                            </span>
+                          )}
                         </TableCell>
                         ) : null}
                         <TableCell>
@@ -3940,6 +4289,17 @@ function AlertList({
         onPerson={(id) => {
           setListing(null);
           onPerson(id);
+        }}
+      />
+
+      <SentLogDialog
+        alert={logged ?? null}
+        onOpenChange={(open) => {
+          if (!open) setLogging(null);
+        }}
+        onOpenAlert={(id) => {
+          setLogging(null);
+          onOpen(id);
         }}
       />
     </>
