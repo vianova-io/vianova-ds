@@ -87,7 +87,6 @@ import {
   ArrowUpRight,
   Camera,
   Check,
-  ChevronDown,
   Crosshair,
   Download,
   ExternalLink,
@@ -115,19 +114,10 @@ import {
 } from "@/registry/vianova/ui/dialog";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuTrigger,
 } from "@/registry/vianova/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/registry/vianova/ui/empty";
 import {
   Field,
   FieldDescription,
@@ -143,7 +133,6 @@ import {
   RadioGroup,
   RadioGroupItem,
 } from "@/registry/vianova/ui/radio-group";
-import { Skeleton } from "@/registry/vianova/ui/skeleton";
 import { Spinner } from "@/registry/vianova/ui/spinner";
 import {
   Table,
@@ -176,6 +165,15 @@ import {
   type RuleType,
 } from "@/registry/vianova/product/rule-type-icon";
 import { SegmentedControl } from "@/registry/vianova/product/segmented-control";
+import {
+  DataEmpty,
+  ListSkeleton,
+} from "@/registry/vianova/patterns/data-state";
+import {
+  FacetFilter,
+  FacetFilterBar,
+} from "@/registry/vianova/product/facet-filter";
+import { useStickyState } from "@/registry/vianova/hooks/use-sticky-state";
 import type { PickerZone } from "@/registry/vianova/product/zone-picker";
 import { useCategoryPointLayer } from "@/registry/vianova/hooks/use-category-point-layer";
 import {
@@ -1101,6 +1099,21 @@ export type ControlFilters = {
   statuses: ReportStatus[];
   /** Empty means every regulation type. */
   ruleTypes: RuleType[];
+  /**
+   * Empty means every kind of infringement.
+   *
+   * The rule a vehicle broke, as the infringements stream names it, and NOT a
+   * `RuleType`. The two are different vocabularies and only part of one maps
+   * onto the other: the feed says "Sidewalk parking", "Blocking access" and
+   * "Fallen vehicle", none of which is a regulation type, while a regulation
+   * type like a fleet cap is nothing a parked vehicle can break.
+   *
+   * This filter exists because Gothenburg reported the regulation-type filter
+   * being "lost" on the Infringements tab. It was not lost; it had never
+   * narrowed that table, because there was nothing on an infringement for it
+   * to match. The tab needed a filter of its own.
+   */
+  infringementTypes: string[];
 };
 
 const NO_FILTERS: ControlFilters = {
@@ -1108,6 +1121,7 @@ const NO_FILTERS: ControlFilters = {
   vehicleTypes: [],
   statuses: [],
   ruleTypes: [],
+  infringementTypes: [],
 };
 
 const STATUS_OPTIONS: { value: ReportStatus; label: string; dot: string }[] = [
@@ -1121,7 +1135,8 @@ const countFilters = (filters: ControlFilters) =>
   filters.operators.length +
   filters.vehicleTypes.length +
   filters.statuses.length +
-  filters.ruleTypes.length;
+  filters.ruleTypes.length +
+  filters.infringementTypes.length;
 
 function toggled<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -1130,25 +1145,40 @@ function toggled<T>(list: T[], value: T): T[] {
 type FilterGroup = {
   key: keyof ControlFilters;
   label: string;
+  /**
+   * What this filter narrows, said in the menu.
+   *
+   * Not decoration. These five filters have four different reaches: operator
+   * and vehicle type narrow all three tables, status narrows reported devices
+   * alone, infringement type narrows the infringements, and regulation type
+   * narrows no table at all -- it dims the shapes on the map. They all wore
+   * the same button and the same count badge, so a reader who set one and saw
+   * nothing move concluded the filter was broken. Gothenburg concluded exactly
+   * that.
+   */
+  scope: string;
   options: { value: string; label: string; mark?: React.ReactNode }[];
 };
 
 /**
- * The four filters and what each offers, in one list.
+ * Every filter and what each offers, in one list.
  *
  * Two surfaces draw them -- menus over the desktop map, pills in the sheet --
  * and a filter that existed in one and not the other is the kind of gap that
- * is found by a client.
+ * is found by a client. It was: the sheet had Clear all and the desktop bar
+ * did not, which is half of why somebody re-ticked eight boxes by hand.
  */
 function useFilterGroups({
   operators,
   vehicleTypes,
   ruleTypes,
+  infringementTypes,
   showOperators,
 }: {
   operators: readonly string[];
   vehicleTypes: string[];
   ruleTypes: RuleType[];
+  infringementTypes: string[];
   showOperators: boolean;
 }): FilterGroup[] {
   return React.useMemo(() => {
@@ -1159,6 +1189,7 @@ function useFilterGroups({
       groups.push({
         key: "operators",
         label: "Operator",
+        scope: "every table and the map",
         options: operators.map((o) => ({
           value: o,
           label: o,
@@ -1168,20 +1199,30 @@ function useFilterGroups({
     groups.push({
       key: "vehicleTypes",
       label: "Vehicle type",
+      scope: "every table and the map",
       options: vehicleTypes.map((v) => ({ value: v, label: vehicleLabel(v) })),
     });
     groups.push({
       key: "statuses",
       label: "Status",
+      scope: "reported devices",
       options: STATUS_OPTIONS.map((s) => ({
         value: s.value,
         label: s.label,
         mark: <span aria-hidden className={cn("size-2 rounded-full", s.dot)} />,
       })),
     });
+    if (infringementTypes.length)
+      groups.push({
+        key: "infringementTypes",
+        label: "Infringement",
+        scope: "infringements",
+        options: infringementTypes.map((rule) => ({ value: rule, label: rule })),
+      });
     groups.push({
       key: "ruleTypes",
       label: "Regulation type",
+      scope: "the regulation areas on the map",
       options: ruleTypes.map((type) => ({
         value: type,
         label: RULE_TYPES[type].label,
@@ -1189,69 +1230,43 @@ function useFilterGroups({
       })),
     });
     return groups;
-  }, [operators, vehicleTypes, ruleTypes, showOperators]);
+  }, [operators, vehicleTypes, ruleTypes, infringementTypes, showOperators]);
 }
 
-/** The filters as menus, for a pointer: Katell's bar. */
+/**
+ * The filters as menus, for a pointer: Katell's bar.
+ *
+ * A `FacetFilterBar` and not a row of divs, because that is a `Menubar`: five
+ * independent menus side by side spend the first click of every move closing
+ * the one that was already open, so moving from Operator to Status reads as a
+ * menu that needs clicking twice. That is where Gothenburg's five rage clicks
+ * landed -- every one of them on opening a filter.
+ */
 function FilterMenus({
   groups,
   filters,
   onChange,
+  onClear,
 }: {
   groups: FilterGroup[];
   filters: ControlFilters;
   onChange: (next: ControlFilters) => void;
+  onClear: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {groups.map((group) => {
-        const chosen = filters[group.key] as string[];
-        return (
-          <DropdownMenu key={group.key}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className={cn(ON_MAP, "pointer-coarse:h-11")}
-                />
-              }
-            >
-              <ListFilter data-icon="inline-start" />
-              {group.label}
-              {chosen.length ? (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs tabular-nums">
-                  {chosen.length}
-                </span>
-              ) : null}
-              <ChevronDown data-icon="inline-end" className="text-muted-foreground" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuGroup>
-                {group.options.map((option) => (
-                  <DropdownMenuCheckboxItem
-                    key={option.value}
-                    checked={chosen.includes(option.value)}
-                    // The menu stays open: a filter is usually two or three
-                    // values, and reopening it for each one is three trips.
-                    closeOnClick={false}
-                    onCheckedChange={() =>
-                      onChange({
-                        ...filters,
-                        [group.key]: toggled(chosen, option.value),
-                      })
-                    }
-                  >
-                    {option.mark}
-                    {option.label}
-                  </DropdownMenuCheckboxItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        );
-      })}
-    </div>
+    <FacetFilterBar active={countFilters(filters)} onClear={onClear}>
+      {groups.map((group) => (
+        <FacetFilter
+          key={group.key}
+          label={group.label}
+          scope={group.scope}
+          options={group.options}
+          value={filters[group.key] as string[]}
+          onValueChange={(next) => onChange({ ...filters, [group.key]: next })}
+          className={ON_MAP}
+        />
+      ))}
+    </FacetFilterBar>
   );
 }
 
@@ -2539,41 +2554,10 @@ function MarkSummary({
 /* The work list, as rows                                                     */
 /* -------------------------------------------------------------------------- */
 
-function ListSkeleton() {
-  return (
-    <div className="flex flex-col gap-3 px-4 py-2" aria-hidden>
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="flex items-center gap-3">
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <div className="flex-1 space-y-1.5">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-3 w-1/2" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+
 
 function LoadError({ onRetry }: { onRetry?: () => void }) {
-  return (
-    <Empty className="m-4 min-h-fit flex-none border">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <TriangleAlert />
-        </EmptyMedia>
-        <EmptyTitle>The reports could not be loaded</EmptyTitle>
-        <EmptyDescription>Nothing was changed. Check the connection and try again.</EmptyDescription>
-      </EmptyHeader>
-      {onRetry ? (
-        <EmptyContent>
-          <Button variant="outline" className={TOUCH} onClick={onRetry}>
-            Try again
-          </Button>
-        </EmptyContent>
-      ) : null}
-    </Empty>
-  );
+  return <DataEmpty reason="error" subject="reports" onRetry={onRetry} className="m-4" />;
 }
 
 function NothingHere({
@@ -2585,32 +2569,31 @@ function NothingHere({
   filtered: boolean;
   onClear: () => void;
 }) {
+  // The copy is this page's own, which is the version that was reviewed --
+  // "Nothing to handle" says more than "No reports yet" to somebody whose job
+  // is the queue. DataEmpty supplies the shape, the reason attribute and the
+  // action; the sentences stay here.
   return (
-    <Empty className="m-4 min-h-fit flex-none border">
-      <EmptyHeader>
-        <EmptyTitle>
-          {filtered
-            ? "No report matches"
-            : scope === "open"
-              ? "Nothing to handle"
-              : "No reports yet"}
-        </EmptyTitle>
-        <EmptyDescription>
-          {filtered
-            ? "Try fewer filters, or another case number or vehicle."
-            : scope === "open"
-              ? "Every report here has been answered or closed."
-              : "A report appears here as soon as a vehicle is reported."}
-        </EmptyDescription>
-      </EmptyHeader>
-      {filtered ? (
-        <EmptyContent>
-          <Button variant="outline" className={TOUCH} onClick={onClear}>
-            Clear filters and search
-          </Button>
-        </EmptyContent>
-      ) : null}
-    </Empty>
+    <DataEmpty
+      reason={filtered ? "filtered" : "none"}
+      subject="reports"
+      className="m-4"
+      title={
+        filtered
+          ? "No report matches"
+          : scope === "open"
+            ? "Nothing to handle"
+            : "No reports yet"
+      }
+      description={
+        filtered
+          ? "Try fewer filters, or another case number or vehicle."
+          : scope === "open"
+            ? "Every report here has been answered or closed."
+            : "A report appears here as soon as a vehicle is reported."
+      }
+      onClear={onClear}
+    />
   );
 }
 
@@ -2818,7 +2801,31 @@ export function ControlWorkspace({
     vehicles: true,
     regulations: true,
   });
-  const [filters, setFilters] = React.useState<ControlFilters>(NO_FILTERS);
+  /**
+   * Filters survive the visit, keyed by scope.
+   *
+   * Two cities asked for this in a fortnight -- Atlanta set "parking type =
+   * parking", went to Save Map and a dashboard, came back to nothing, and
+   * Gothenburg said the same. Enforcement is a shift, not a session: the same
+   * four filters go on every morning.
+   *
+   * Per scope, because a coordinator who works two cities has two sets of
+   * operators and would otherwise carry one city's filter into the other and
+   * see an empty table. The layers, the search and the chosen table are NOT
+   * kept: those are where you are in a piece of work, not how you work.
+   */
+  const [filters, setFilters, filterStore] = useStickyState<ControlFilters>(
+    `control-filters:${scope ?? "default"}`,
+    NO_FILTERS,
+    {
+      accepts: (value): value is ControlFilters =>
+        typeof value === "object" &&
+        value !== null &&
+        Object.keys(NO_FILTERS).every((k) =>
+          Array.isArray((value as Record<string, unknown>)[k]),
+        ),
+    },
+  );
   const [listScope, setListScope] = React.useState<ListScope>("open");
   const [query, setQuery] = React.useState("");
   const [searching, setSearching] = React.useState(false);
@@ -2939,12 +2946,28 @@ export function ControlWorkspace({
         (i) =>
           byOperator(i.operator) &&
           byType(i.vehicleType) &&
+          (filters.infringementTypes.length === 0 ||
+            filters.infringementTypes.includes(i.rule)) &&
           (!text ||
             i.vehicleId.toLowerCase().includes(text) ||
             i.operator.toLowerCase().includes(text)),
       ),
-    [allInfringements, byOperator, byType, text],
+    [allInfringements, byOperator, byType, filters.infringementTypes, text],
   );
+
+  /**
+   * The kinds of infringement this scope actually reports, in the feed's own
+   * words and in the order it uses them.
+   *
+   * Taken from the rows rather than from a list in here, because this
+   * vocabulary belongs to the infringements stream and nobody in the UI gets
+   * to decide what is in it.
+   */
+  const infringementTypes = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const i of allInfringements) seen.add(i.rule);
+    return [...seen].sort();
+  }, [allInfringements]);
 
   /** The rule types in force in this scope, in the order the filter lists them. */
   const ruleTypes = React.useMemo(() => {
@@ -2988,6 +3011,7 @@ export function ControlWorkspace({
     operators,
     vehicleTypes,
     ruleTypes,
+    infringementTypes,
     showOperators: own === null,
   });
 
@@ -3197,7 +3221,7 @@ export function ControlWorkspace({
   const filterCount = countFilters(filters);
   const filtered = filterCount > 0 || text.length > 0;
   const clearAll = () => {
-    setFilters(NO_FILTERS);
+    filterStore.clear();
     setQuery("");
   };
 
@@ -3283,7 +3307,7 @@ export function ControlWorkspace({
 
   const listBody =
     status === "loading" ? (
-      <ListSkeleton />
+      <ListSkeleton rows={4} />
     ) : status === "error" ? (
       <LoadError onRetry={onRetry} />
     ) : listed.length === 0 ? (
@@ -3418,7 +3442,12 @@ export function ControlWorkspace({
                   />
                 ))}
               </div>
-              <FilterMenus groups={groups} filters={filters} onChange={setFilters} />
+              <FilterMenus
+                groups={groups}
+                filters={filters}
+                onChange={setFilters}
+                onClear={clearAll}
+              />
             </div>
           )}
 
@@ -3847,7 +3876,7 @@ export function ControlWorkspace({
                   </Table>
                 ))
               ) : feed.state === "loading" && !givenVehicles ? (
-                <ListSkeleton />
+                <ListSkeleton rows={4} />
               ) : table === "vehicles" ? (
                 <>
                   <Table>

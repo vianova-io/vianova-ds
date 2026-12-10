@@ -117,6 +117,30 @@ const RELATED_CLUSTERS: ReadonlyArray<
     // than a valid answer, which is wrong for "runs until someone stops it".
     ["schedule-editor", "native date inputs, by design"],
   ],
+  [
+    // Six places had written their own filter control before any of these
+    // were shared, which is how one of them shipped without a Clear all and
+    // another without a way to untick eight boxes at once.
+    "facet-filter",
+    "column-head-filter",
+    "filter-facets",
+    "filter-chip-bar",
+    "filter-builder",
+    ["zone-picker", "its own select-all, over a library of hundreds"],
+    ["table-settings", "the view, which is per visit, not the filter"],
+    "column-manager",
+  ],
+  [
+    // The three a data region needs together: what it says while it waits,
+    // what it says when there is nothing, and the difference between nothing
+    // and nothing that matches.
+    "data-state",
+    "data-grid",
+    "table-card",
+    "skeleton",
+    "empty",
+    "spinner",
+  ],
 ];
 
 const titleCase = (name: string) =>
