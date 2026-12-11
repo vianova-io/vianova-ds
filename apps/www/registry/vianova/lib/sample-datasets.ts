@@ -217,6 +217,7 @@ export const SAMPLE_COLUMN_DESCRIPTIONS: Record<string, string> = {
   fine_eur: "Amount charged",
   detected_at: "When the infringement was spotted",
   resolved_at: "When the infringement was closed",
+  photo: "Photograph of the parked vehicle, where the case has one",
   location: "Where the record happened",
   event_id: "Unique identifier for the event",
   event_type: "What changed about the vehicle",

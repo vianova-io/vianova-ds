@@ -1017,6 +1017,7 @@
         "@vianova/size-expression",
         "@vianova/size-panel",
         "@vianova/skeleton",
+        "@vianova/street-view",
         "@vianova/tabs",
         "@vianova/tooltip",
         "@vianova/use-color-scheme",
@@ -3947,6 +3948,28 @@
           "path": "registry/vianova/product/size-panel.tsx",
           "type": "registry:ui",
           "target": "@components/product/size-panel.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "street-view",
+      "type": "registry:ui",
+      "title": "Street View",
+      "description": "Street View — a Vianova product component.",
+      "categories": [
+        "Product"
+      ],
+      "registryDependencies": [
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/product/street-view.tsx",
+          "type": "registry:ui",
+          "target": "@components/product/street-view.tsx"
         }
       ],
       "meta": {

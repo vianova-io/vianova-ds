@@ -4,12 +4,16 @@ import * as React from "react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   Crosshair,
   Hash,
   Layers,
   ListFilter,
+  ExternalLink,
   Minimize2,
   MoreVertical,
+  PanelRightClose,
   Plus,
   Search,
   Map as MapIcon,
@@ -118,6 +122,11 @@ import { PresetPicker } from "@/registry/vianova/product/preset-picker";
 import { CategoryBadge } from "@/registry/vianova/product/category-badge";
 import { RankedBars } from "@/registry/vianova/product/ranked-bars";
 import { SampleMapLayer } from "@/registry/vianova/product/sample-map-layer";
+import {
+  HAS_STREET_VIEW,
+  StreetView,
+  panoHref,
+} from "@/registry/vianova/product/street-view";
 import {
   SIZE_DEFAULTS,
   SIZE_SCALE_DEFAULT,
@@ -827,6 +836,11 @@ type Pick =
       /** The value the layer is coloured by, where it has one. */
       category: string;
       fields: { label: string; value: string }[];
+      /**
+       * Pictures the row carries, as URLs. Usually none: most feeds are
+       * telemetry and have nothing to photograph.
+       */
+      photos: string[];
     };
 
 /** Where a pick's number sits in the layer it was picked from. */
@@ -857,23 +871,46 @@ const MAX_ROW_FIELDS = 10;
  */
 const isIdColumn = (name: string) => name === "id" || name.endsWith("_id");
 
+/**
+ * A column holding a picture rather than a fact.
+ *
+ * Decided by the VALUE, not by the column's name. A feed calls this column
+ * whatever it likes -- `photo`, `image_url`, `evidence`, `media` -- and
+ * matching on names means a feed with a different word for it silently loses
+ * its pictures, while a `photo` column holding "yes" puts a broken image in
+ * the panel. A path ending in an image extension is a picture in any feed.
+ */
+const IMAGE_VALUE = /^(https?:\/\/|\/)[^\s]+\.(jpe?g|png|webp|avif|gif)$/i;
+
 function rowFields(
   properties: Record<string, unknown>,
   units?: Record<string, string>,
 ) {
   const facts: { label: string; value: string }[] = [];
   const ids: { label: string; value: string }[] = [];
+  const photos: string[] = [];
   for (const [name, value] of Object.entries(properties)) {
     if (name === "category") continue;
     const text = String(value ?? "").trim();
     if (!text) continue;
+    /* Shown as the picture at the top of the panel, so printing the URL as a
+       fact as well would be the same thing said twice, the second time as 80
+       characters of path. */
+    if (IMAGE_VALUE.test(text)) {
+      /* A feed writes a site-root path and knows nothing about where the site
+         is mounted. Under a base path -- which is how this one is published --
+         an unprefixed `/photos/x.jpg` is a 404, and a broken image in an
+         evidence frame is worse than no frame at all. */
+      photos.push(text.startsWith("/") ? `${BASE_PATH}${text}` : text);
+      continue;
+    }
     const unit = units?.[name];
     (isIdColumn(name) ? ids : facts).push({
       label: columnLabel(name),
       value: unit ? `${text} ${unit}` : text,
     });
   }
-  return [...facts, ...ids].slice(0, MAX_ROW_FIELDS);
+  return { fields: [...facts, ...ids].slice(0, MAX_ROW_FIELDS), photos };
 }
 
 /**
@@ -993,9 +1030,148 @@ function pickCopy(pick: Pick, standing: Standing | null) {
 }
 
 /**
- * The content of the pick's tab: the name, the number, where it stands, the
- * facts, the actions. No surface of its own -- it is dropped into the Charts
- * panel's body, under the pick's own tab.
+ * The picture at the head of a picked row: what the row carries, or the
+ * panorama of where it was left.
+ *
+ * **The row's own photograph leads wherever there is one.** A photograph
+ * attached to an infringement is evidence of THIS device in THIS state;
+ * Street View is evidence of a place, photographed by a car, possibly years
+ * ago. So one frame, two sources, and a control to move between them that
+ * appears only when both exist -- with no photograph, the panorama fills the
+ * frame and there is nothing to toggle.
+ *
+ * The caveat under the panorama is not decoration. Somebody about to act on a
+ * report has to be told that the picture is of the corner and not of the
+ * vehicle, before they decide the scooter in it is the scooter in the row.
+ */
+function PickImage({
+  at,
+  photos,
+  label,
+}: {
+  at: [number, number];
+  photos: string[];
+  label: string;
+}) {
+  const [source, setSource] = React.useState<"photo" | "street">(
+    photos.length ? "photo" : "street",
+  );
+  const [index, setIndex] = React.useState(0);
+
+  /* A different mark took the frame over: start again at its first photo, and
+     back on whichever source that mark leads with. */
+  const key = photos.join("|");
+  React.useEffect(() => {
+    setSource(key ? "photo" : "street");
+    setIndex(0);
+  }, [key]);
+
+  const showPhoto = source === "photo" && photos.length > 0;
+  const current = photos[Math.min(index, photos.length - 1)];
+  if (!showPhoto && !HAS_STREET_VIEW) return null;
+
+  return (
+    <div className="bg-muted relative aspect-video max-h-56 w-full shrink-0 overflow-hidden">
+      {showPhoto && current ? (
+        /* eslint-disable-next-line @next/next/no-img-element -- the URL comes
+           out of the feed, so there is nothing for the optimiser to resolve at
+           build time. */
+        <img
+          src={current}
+          alt={`Photo attached to ${label}`}
+          className="size-full object-cover"
+        />
+      ) : (
+        <StreetView at={at} label={label} />
+      )}
+
+      {/* The segmented control, over the image, and the only thing in the
+          panel that says a second source exists at all. */}
+      {photos.length > 0 && HAS_STREET_VIEW ? (
+        <div
+          role="group"
+          aria-label="Image source"
+          className="absolute top-2 left-2 flex rounded-full bg-black/55 p-0.5 backdrop-blur-sm"
+        >
+          {(
+            [
+              ["photo", "Photo"],
+              ["street", "Street View"],
+            ] as const
+          ).map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={source === value}
+              onClick={() => setSource(value)}
+              className={cn(
+                "rounded-full px-3 py-1 text-[11px] leading-none font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-4",
+                source === value
+                  ? "bg-white text-neutral-900"
+                  : "text-white/85 hover:text-white",
+              )}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Always drawn, never hover-only: this workspace is used on tablets in
+          the field, where there is no hover to reveal them with. */}
+      {showPhoto && photos.length > 1 ? (
+        <>
+          <button
+            type="button"
+            aria-label="Previous photo"
+            onClick={() =>
+              setIndex((i) => (i - 1 + photos.length) % photos.length)
+            }
+            className="absolute top-1/2 left-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 pointer-coarse:size-11"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next photo"
+            onClick={() => setIndex((i) => (i + 1) % photos.length)}
+            className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 pointer-coarse:size-11"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+          <span className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-1 text-[10px] leading-none font-semibold text-white backdrop-blur-sm">
+            {index + 1} / {photos.length}
+          </span>
+        </>
+      ) : null}
+
+      {/* Street View's own caveat and its escape hatch: the embed is
+          look-around-only, so anything more -- walking down the street,
+          checking the date -- happens in Google Maps. */}
+      {!showPhoto ? (
+        <div className="absolute inset-x-0 bottom-0 bg-black/65 px-3 py-2 backdrop-blur-sm">
+          <p className="text-[10.5px] leading-tight text-white/90">
+            The image shows the place, not the vehicle.
+          </p>
+          <a
+            href={panoHref(at)}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] leading-tight font-medium text-teal-200 hover:text-teal-100"
+          >
+            Open in Google Maps
+            <ExternalLink className="size-3" />
+          </a>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The content of the pick's tab: the picture, the name, the number, where it
+ * stands, the facts, the actions. No surface of its own -- it is dropped into
+ * the Widgets panel's body, under the pick's own tab.
  */
 function ContextPanelBody({
   pick,
@@ -1016,6 +1192,13 @@ function ContextPanelBody({
 
   return (
     <FloatingPanelBody>
+        {/* A picture only for a row, which is a thing standing somewhere. A
+            segment is a stretch of road and a cell is 250 metres of city:
+            neither has a device to photograph, and a panorama of one end of a
+            road would be read as a fact about the whole of it. */}
+        {row ? (
+          <PickImage at={pick.at} photos={row.photos} label={name} />
+        ) : null}
         <div className="space-y-3 p-3">
           {/*
             The name, because the tab above says only "Segment".
@@ -1132,6 +1315,131 @@ function ContextPanelBody({
   );
 }
 
+/**
+ * The right dock's width, from lg up, in pixels.
+ *
+ * 340 is what both columns were fixed at, and it is still the default: it is
+ * the width the layout was tuned against and the one a reader who never
+ * touches the edge gets. What changed is that it is no longer the only width.
+ * The dock now holds a picked row as well as the charts, and a row is a dozen
+ * labelled values out of someone else's file -- UUIDs, timestamps, a rule
+ * written out in full. 340px wraps most of them, and no single number fixes
+ * that, because the next feed's columns are not this one's.
+ *
+ * The floor is the narrowest the charts stay readable at; the ceiling stops
+ * the dock from becoming the workspace, since a map you cannot see is not a
+ * map workspace. Between them the reader decides, and the reset in the header
+ * puts it back.
+ */
+const DOCK_WIDTH = 340;
+const DOCK_MIN = 300;
+const DOCK_MAX = 640;
+/** The narrowest strip of map worth leaving beside a dragged-open dock. */
+const MAP_MIN = 160;
+
+/**
+ * How wide this dock may go in the room it actually has.
+ *
+ * Measured rather than assumed: at the narrowest lg the block is 1024px and
+ * the data column, the three insets and a strip of map take most of it, so
+ * the ceiling there is nowhere near DOCK_MAX. Clamped up to DOCK_MIN so the
+ * handle still works in a block too narrow for any of this -- better a dock
+ * that will not grow than one that collapses to nothing.
+ */
+function dockRoom(panel: HTMLElement): number {
+  const room =
+    (panel.offsetParent as HTMLElement | null)?.clientWidth ??
+    panel.ownerDocument.defaultView?.innerWidth ??
+    DOCK_MAX;
+  return Math.max(DOCK_MIN, Math.min(DOCK_MAX, room - DOCK_WIDTH - 48 - MAP_MIN));
+}
+
+const clampDock = (width: number, max: number) =>
+  Math.round(Math.min(max, Math.max(DOCK_MIN, width)));
+
+/**
+ * The dock's left edge, as something to drag.
+ *
+ * A separator rather than a button, and keyboard-operable: the arrows move it
+ * a step at a time and Home puts it back, so the width is not a thing only a
+ * mouse can reach. Drawn at rest and lit on hover or focus -- a handle nobody
+ * can see is a handle nobody finds.
+ *
+ * Only from lg up. Below that the panel is a tray the full width of the
+ * block, dragged by its own grabber in the other axis, and there is no width
+ * to argue about.
+ */
+function DockResizeHandle({
+  width,
+  onWidth,
+}: {
+  width: number;
+  onWidth: (width: number) => void;
+}) {
+  const step = (handle: HTMLElement, by: number) => {
+    const panel = handle.parentElement;
+    if (!panel) return;
+    onWidth(clampDock(width + by, dockRoom(panel)));
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the widgets panel"
+      aria-valuenow={Math.round(width)}
+      aria-valuemin={DOCK_MIN}
+      aria-valuemax={DOCK_MAX}
+      tabIndex={0}
+      onDoubleClick={() => onWidth(DOCK_WIDTH)}
+      onKeyDown={(event) => {
+        /* Left widens, because the edge being dragged is the LEFT one and the
+           panel grows into the map. An arrow that moved the width rather than
+           the edge would disagree with the pointer on the same control. */
+        const by =
+          event.key === "ArrowLeft" ? 16 : event.key === "ArrowRight" ? -16 : 0;
+        if (by) {
+          event.preventDefault();
+          step(event.currentTarget, by);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          onWidth(DOCK_WIDTH);
+        }
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const handle = event.currentTarget;
+        const panel = handle.parentElement;
+        if (!panel) return;
+        event.preventDefault();
+        const startX = event.clientX;
+        const startWidth = panel.getBoundingClientRect().width;
+        const max = dockRoom(panel);
+        /* Capture, so a pointer that outruns the handle -- which is 8px wide
+           and gets left behind the moment you drag faster than React commits
+           -- keeps sending its moves here instead of to whatever it is over. */
+        handle.setPointerCapture(event.pointerId);
+        const move = (moved: PointerEvent) =>
+          onWidth(clampDock(startWidth + (startX - moved.clientX), max));
+        const done = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", done);
+          handle.removeEventListener("pointercancel", done);
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", done);
+        handle.addEventListener("pointercancel", done);
+      }}
+      className="group absolute inset-y-0 left-0 z-10 hidden w-2 touch-none cursor-col-resize lg:block pointer-coarse:w-4"
+    >
+      <span
+        aria-hidden
+        className="bg-border group-hover:bg-primary group-focus-visible:bg-primary absolute inset-y-4 left-1/2 w-0.5 -translate-x-1/2 rounded-full opacity-60 transition-colors group-hover:opacity-100"
+      />
+    </div>
+  );
+}
+
 export function MapWorkspace({
   className,
   mapboxToken,
@@ -1184,12 +1492,12 @@ export function MapWorkspace({
    *
    * "shipped" is production: a click on a road does nothing at all, which is
    * the gap this prop exists to close. "tabs" is the chosen answer -- the
-   * pick arrives as a second TAB in the Charts panel, which the dock turns
+   * pick arrives as a second TAB in the Widgets panel, which the dock turns
    * to.
    *
    * No third surface, which is the point. A column of its own was built first
-   * and thrown away: it had to COVER the dock, and then the Charts button in
-   * the bar was lit for a panel nobody could see. Closing Charts instead was
+   * and thrown away: it had to COVER the dock, and then the Widgets button in
+   * the bar was lit for a panel nobody could see. Closing the dock instead was
    * worse -- the browser showed the button going dark on its own, the charts
    * drawing UNDERNEATH the column with their bars bleeding out below it, and
    * a dismissal that left neither on screen. The rule came from the control
@@ -1245,13 +1553,13 @@ export function MapWorkspace({
    * layer and chart state survives a rotation -- as does the uncontrolled
    * expand/collapse state inside each DataLayerCard.
    */
-  const [pane, setPane] = React.useState<"data" | "charts" | null>("data");
+  const [pane, setPane] = React.useState<"data" | "widgets" | null>("data");
   /**
    * How tall the open tray is, below lg.
    *
    * One value for both panels rather than one each: they are the same tray as
    * far as a thumb is concerned -- only one is ever on screen -- and a reader
-   * who dragged it to full and then switched to Charts means the tray to stay
+   * who dragged it to full and then switched to Widgets means the tray to stay
    * where they put it.
    */
   const [traySnap, setTraySnap] = React.useState<TraySnap>("half");
@@ -1263,7 +1571,7 @@ export function MapWorkspace({
    * screen. From lg up both fit, so visibility is per panel and both start
    * open -- which is what the layout did unconditionally before, via a bare
    * `lg:flex` that no control could override. That is why the Data layers and
-   * Charts icons in the bar used to be decorative: there was nothing for them
+   * Widgets icons in the bar used to be decorative: there was nothing for them
    * to toggle.
    *
    * Two pieces of state rather than one because the question genuinely differs
@@ -1272,8 +1580,11 @@ export function MapWorkspace({
    */
   const [deskPanels, setDeskPanels] = React.useState({
     data: true,
-    charts: true,
+    widgets: true,
   });
+
+  /** How wide the right dock has been dragged. See DOCK_WIDTH. */
+  const [dockWidth, setDockWidth] = React.useState(DOCK_WIDTH);
 
   /** Null when the pointer is a pointer; a mode while a zone is being drawn. */
   const [drawMode, setDrawMode] = React.useState<DrawMode | null>(null);
@@ -1490,7 +1801,7 @@ export function MapWorkspace({
   );
 
   /**
-   * What the Charts panel can describe: the flows, plus every sample layer that
+   * What the charts can describe: the flows, plus every sample layer that
    * is switched on. A layer that is off has no rows loaded, so offering it
    * would only ever produce an empty panel.
    */
@@ -1570,7 +1881,7 @@ export function MapWorkspace({
   // Namespaced so aria-controls still resolves if two of these ever share a page.
   const uid = React.useId();
   const dataPaneId = `${uid}-data`;
-  const chartsPaneId = `${uid}-charts`;
+  const widgetsPaneId = `${uid}-widgets`;
 
   const scheme = useColorScheme() ?? "dark";
   const [basemapId, setBasemapId] =
@@ -2406,7 +2717,7 @@ export function MapWorkspace({
           at,
           source: feed.title,
           category: String(properties.category ?? ""),
-          fields: rowFields(properties, feed.units),
+          ...rowFields(properties, feed.units),
         };
       }
 
@@ -2486,29 +2797,29 @@ export function MapWorkspace({
   /**
    * Which face the right dock is showing, in the "tabs" arrangement.
    *
-   * State and not derived from `pick`, because switching back to Charts while
+   * State and not derived from `pick`, because switching back to Widgets while
    * keeping the selection is the whole point of a tab row -- a derived value
    * would snap straight back to the pick on the next render.
    */
-  const [dockTab, setDockTab] = React.useState<"charts" | "pick">("charts");
+  const [dockTab, setDockTab] = React.useState<"widgets" | "pick">("widgets");
 
   /**
    * A pick brings the dock to the front and turns it to the pick.
    *
    * Opening the dock is the one piece of panel state a click is allowed to
    * change, and it is honest: the panel it lights is the panel the pick is
-   * in. Nothing is closed, nothing is covered, and the Charts disclosure goes
+   * in. Nothing is closed, nothing is covered, and the Widgets disclosure goes
    * on meaning what it means.
    */
   React.useEffect(() => {
     if (contextPanel !== "tabs") return;
     if (!pick) {
-      setDockTab("charts");
+      setDockTab("widgets");
       return;
     }
     setDockTab("pick");
-    setDeskPanels((open) => (open.charts ? open : { ...open, charts: true }));
-    setPane((open) => (open === "charts" ? open : "charts"));
+    setDeskPanels((open) => (open.widgets ? open : { ...open, widgets: true }));
+    setPane("widgets");
   }, [pick, contextPanel]);
 
   /**
@@ -2542,10 +2853,10 @@ export function MapWorkspace({
    * The dock is turned away from the charts, so they are not drawn.
    *
    * `hidden` and not unmounted, so the chart filter, the source layer and the
-   * scroll position are all exactly as they were when the Charts tab comes
+   * scroll position are all exactly as they were when the Widgets tab comes
    * back.
    */
-  const chartsHidden = pick !== null && dockTab === "pick";
+  const widgetsHidden = pick !== null && dockTab === "pick";
 
   /* The pick's two actions, named once rather than written inline in the
      panel body, so the map handle and the button stay one thing. */
@@ -2687,18 +2998,18 @@ export function MapWorkspace({
   const edgeBar = topBar === "edges";
   const PANEL_META = {
     data: { label: "Data layers", Icon: Layers, controls: dataPaneId },
-    charts: { label: "Charts", Icon: BarChart3, controls: chartsPaneId },
+    widgets: { label: "Widgets", Icon: BarChart3, controls: widgetsPaneId },
   } as const;
 
   /*
    * lg and up: both panels fit, so each is its own toggle.
    *
-   * The Charts toggle means the DOCK, not the charts: a pick is filed in the
-   * same panel, so this control keeps one label, one lit state and one job
-   * whether you are reading a chart or a road. That is the whole reason the
-   * pick is a tab and not a column of its own.
+   * The Widgets toggle means the DOCK, not the charts in it: a pick is filed
+   * as a tab in the same panel, so this control keeps one label, one lit
+   * state and one job whether you are reading a chart or a road. That is the
+   * whole reason the pick is a tab and not a column of its own.
    */
-  const deskPanelToggle = (key: "data" | "charts") => {
+  const deskPanelToggle = (key: "data" | "widgets") => {
     const { label, Icon, controls } = PANEL_META[key];
     return (
       <IconHint label={label}>
@@ -2728,7 +3039,7 @@ export function MapWorkspace({
    * edges arrangement there is no wrapper: it sits at the end of a column next
    * to its lg counterpart, and exactly one of the pair is ever displayed.
    */
-  const trayPanelToggle = (key: "data" | "charts") => {
+  const trayPanelToggle = (key: "data" | "widgets") => {
     const { label, Icon, controls } = PANEL_META[key];
     return (
       <IconHint label={label}>
@@ -2800,7 +3111,7 @@ export function MapWorkspace({
           Top bar.
 
           Every control on this row does something. Seven of them did not: the
-          collapse button, the Data layers and Charts icons, the search field and
+          collapse button, the Data layers and Widgets icons, the search field and
           both drawing buttons were decorative, and so was Export report -- under
           a comment calling it "the one control here that is not decorative".
 
@@ -2991,7 +3302,7 @@ export function MapWorkspace({
               onModeChange={setDrawMode}
             />
 
-            {edgeBar ? null : deskPanelToggle("charts")}
+            {edgeBar ? null : deskPanelToggle("widgets")}
           </div>
 
           {/*
@@ -3030,7 +3341,7 @@ export function MapWorkspace({
                 className="flex items-center gap-2 lg:hidden"
               >
                 {trayPanelToggle("data")}
-                {trayPanelToggle("charts")}
+                {trayPanelToggle("widgets")}
               </div>
             )}
 
@@ -3201,8 +3512,8 @@ export function MapWorkspace({
                 the tray it shares below lg is reached from the same corner. The
                 export keeps its place to its left, so the edge itself belongs to
                 the panel rather than to an action that leaves the page. */}
-            {edgeBar ? deskPanelToggle("charts") : null}
-            {edgeBar ? trayPanelToggle("charts") : null}
+            {edgeBar ? deskPanelToggle("widgets") : null}
+            {edgeBar ? trayPanelToggle("widgets") : null}
           </div>
 
           {searchOpen ? (
@@ -3704,14 +4015,14 @@ export function MapWorkspace({
           )}
         </PanelStepper>
 
-        {/* Charts panel. Same tray below lg, same docked column from lg up,
+        {/* Widgets panel. Same tray below lg, same docked column from lg up,
             including why every inset is spelled out at both tiers. */}
         <BottomTray
-          open={pane === "charts"}
-          onOpenChange={(next) => setPane(next ? "charts" : null)}
+          open={pane === "widgets"}
+          onOpenChange={(next) => setPane(next ? "widgets" : null)}
           snap={traySnap}
           onSnapChange={setTraySnap}
-          label="Charts"
+          label="Widgets"
           // bottom-10, not the tray's own bottom-0: MapLibre's attribution
           // sits bottom-right at z-index 2 and this is z-20, so a tray docked to
           // the edge hides the credit the tiles are served under. 40px is the
@@ -3720,15 +4031,22 @@ export function MapWorkspace({
           className="inset-x-2 bottom-10"
         >
           <FloatingPanel
-            id={chartsPaneId}
+            id={widgetsPaneId}
+            /* Through a custom property rather than a plain inline width: an
+               inline `width` would apply at EVERY tier, and below lg this
+               panel is a tray that has to stay the full width of the block.
+               The variable is read only by the lg rule, so the dragged width
+               exists only where the handle that sets it does. */
+            style={{ "--dock-w": `${dockWidth}px` } as React.CSSProperties}
             className={cn(
               "h-full w-full pt-2 pb-8",
-              "lg:inset-x-auto lg:right-4 lg:left-auto lg:top-16 lg:bottom-auto lg:absolute lg:h-auto lg:max-h-[calc(100%-10rem)] lg:w-[340px] lg:pt-0 lg:pb-0",
+              "lg:inset-x-auto lg:right-4 lg:left-auto lg:top-16 lg:bottom-auto lg:absolute lg:h-auto lg:max-h-[calc(100%-10rem)] lg:w-[var(--dock-w)] lg:pt-0 lg:pb-0",
               // Truthful display, for the reason given on the data panel.
-              pane === "charts" ? "flex" : "hidden",
-              deskPanels.charts ? "lg:flex" : "lg:hidden",
+              pane === "widgets" ? "flex" : "hidden",
+              deskPanels.widgets ? "lg:flex" : "lg:hidden",
             )}
           >
+            <DockResizeHandle width={dockWidth} onWidth={setDockWidth} />
             <FloatingPanelHeader className="border-b border-border p-3">
               {pick ? (
                 /*
@@ -3740,10 +4058,10 @@ export function MapWorkspace({
                  */
                 <Tabs
                   value={dockTab}
-                  onValueChange={(v) => setDockTab(v as "charts" | "pick")}
+                  onValueChange={(v) => setDockTab(v as "widgets" | "pick")}
                 >
                   <TabsList>
-                    <TabsTrigger value="charts">Charts</TabsTrigger>
+                    <TabsTrigger value="widgets">Widgets</TabsTrigger>
                     <TabsTrigger value="pick">
                       {pick.kind === "cell"
                         ? "Cell"
@@ -3754,14 +4072,14 @@ export function MapWorkspace({
                   </TabsList>
                 </Tabs>
               ) : (
-                <FloatingPanelTitle className="px-0">Charts</FloatingPanelTitle>
+                <FloatingPanelTitle className="px-0">Widgets</FloatingPanelTitle>
               )}
               <FloatingPanelActions>
                 {/* Lets go of the selection, which is what takes the tab row
                     away again. Only while that tab is the one showing: on the
-                    Charts tab it would be a control for something you are not
+                    Widgets tab it would be a control for something you are not
                     looking at. */}
-                {chartsHidden ? (
+                {widgetsHidden ? (
                   <IconHint label="Clear the selection">
                     <Button
                       variant="ghost"
@@ -3773,33 +4091,66 @@ export function MapWorkspace({
                     </Button>
                   </IconHint>
                 ) : null}
+                {/* Puts a dragged dock back to 340. Shown only once it has
+                    been dragged: a reset for a width nobody has changed is a
+                    button that does nothing, and it would be sitting there on
+                    every first visit claiming otherwise. Hidden below lg for
+                    the same reason the handle is -- there is no width to
+                    reset in a tray. */}
+                {dockWidth === DOCK_WIDTH ? null : (
+                  <IconHint label="Reset the width">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Reset the panel width"
+                      className="hidden lg:inline-flex"
+                      onClick={() => setDockWidth(DOCK_WIDTH)}
+                    >
+                      <Minimize2 />
+                    </Button>
+                  </IconHint>
+                )}
                 {/* Wired while a tooltip was being put on it: it had no
                     onClick, so it was a button that named a panel's own
                     collapse and then refused to collapse it. Shuts the panel
                     at whichever tier is in force -- `pane` below lg, where the
-                    two panels share one tray, and `deskPanels` above it. */}
-                <IconHint label="Collapse charts">
+                    two panels share one tray, and `deskPanels` above it.
+
+                    PanelRightClose, not the diagonal arrows it used to carry:
+                    those read as a size control, and now that the dock has
+                    one they would be two different jobs drawn with one icon. */}
+                <IconHint label="Collapse widgets">
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Collapse charts"
+                    aria-label="Collapse widgets"
                     onClick={() => {
-                      setPane((open) => (open === "charts" ? null : open));
-                      setDeskPanels((open) => ({ ...open, charts: false }));
+                      setPane((open) => (open === "widgets" ? null : open));
+                      setDeskPanels((open) => ({ ...open, widgets: false }));
                     }}
                   >
-                    <Minimize2 />
+                    <PanelRightClose />
                   </Button>
                 </IconHint>
-                {/* STILL DEAD, and named anyway. Adding a chart is a dialog
+                {/* STILL DEAD, and named anyway. Adding a widget is a dialog
                     this block does not have, so there is nothing honest to
                     wire; a name at least makes the dead end findable rather
-                    than leaving a bare `+` to be pressed twice. */}
-                <IconHint label="Add chart">
-                  <Button variant="ghost" size="icon-sm" aria-label="Add chart">
-                    <Plus />
-                  </Button>
-                </IconHint>
+                    than leaving a bare `+` to be pressed twice.
+
+                    Gone while the pick's tab is up. It adds a widget to the
+                    list behind that tab, and a `+` over a road's facts reads
+                    as a way to add something to the road. */}
+                {widgetsHidden ? null : (
+                  <IconHint label="Add widget">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Add widget"
+                    >
+                      <Plus />
+                    </Button>
+                  </IconHint>
+                )}
               </FloatingPanelActions>
             </FloatingPanelHeader>
 
@@ -3815,7 +4166,7 @@ export function MapWorkspace({
               source, the search and the scroll position are all still
               there when you tab back.
             */}
-            <div className={chartsHidden ? "hidden" : "contents"}>
+            <div className={widgetsHidden ? "hidden" : "contents"}>
               <div className="space-y-2 p-2">
                 <Select
                   value={chartLayer}

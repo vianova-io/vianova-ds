@@ -40,7 +40,7 @@ const VARIANTS = [
   {
     id: "tabs",
     label: "Tabs in the dock",
-    note: "The selection arrives as a second TAB in the Charts panel — Charts | Segment — and the dock turns to it. Inside: the road’s name and type, its volume read against the layer around it (“the busiest of the 7,205 segments drawn”), four more facts, and the two things you would do next — filter the layer to this road, or fly to it. A click on bare map lets go of it, as does the × on the tab row; a click on a cluster zooms into it instead of averaging thirty roads; a grid cell gets its own shorter read, since a cell has no road name and no speed limit. Switching back to Charts keeps the selection. No third surface, so the bar’s button simply means “the right dock” and stays lit throughout.",
+    note: "The selection arrives as a second TAB in the Widgets panel — Widgets | Segment — and the dock turns to it. Inside: the road’s name and type, its volume read against the layer around it (“the busiest of the 7,205 segments drawn”), four more facts, and the two things you would do next — filter the layer to this road, or fly to it. A clicked dot gets a picture at the head of its tab: the photograph the row carries, Street View where it carries none, and a control between them when it has both. A click on bare map lets go of it, as does the × on the tab row; a click on a cluster zooms into it instead of averaging thirty roads; a grid cell gets its own shorter read, since a cell has no road name and no speed limit. Switching back to Widgets keeps the selection. The dock’s left edge is draggable, 300 to 640, and the reset in its header puts it back to 340.",
   },
 ] as const;
 
@@ -120,7 +120,8 @@ export default function MapContextHarness() {
           <strong className="text-foreground">Where to click.</strong> Two
           kinds of mark answer. The <strong>sample feeds</strong> are the dots
           the block opens on, over Lisbon: click one for the row behind it, its
-          own columns under the hub&rsquo;s labels. The{" "}
+          own columns under the hub&rsquo;s labels and, on an infringement, the
+          photograph the case carries. The{" "}
           <strong>Vehicle Flows</strong> layer is the Z&uuml;rich export and is
           off-camera on arrival &mdash; type a street into the search
           (&ldquo;strasse&rdquo; will do) to fly to it, then click a road.
@@ -131,14 +132,14 @@ export default function MapContextHarness() {
             should be able to read why not. */}
         <p className="text-muted-foreground max-w-3xl text-sm">
           <strong className="text-foreground">What to watch.</strong> Select a
-          road, then look at the <strong>Charts button in the bar</strong>. It
+          road, then look at the <strong>Widgets button in the bar</strong>. It
           stays lit and keeps one label, because the pick is filed in the panel
           it names. Two earlier builds did not manage that. The first closed
-          Charts outright: the button went dark though nobody had pressed it,
+          the dock outright: the button went dark though nobody had pressed it,
           pressing it again drew the charts <em>underneath</em> the new column
           with the bars bleeding out below it, and dismissing left neither on
-          screen. The second covered Charts instead, which left the button lit
-          for a panel you could not see.
+          screen. The second covered the dock instead, which left the button
+          lit for a panel you could not see.
         </p>
       </header>
 

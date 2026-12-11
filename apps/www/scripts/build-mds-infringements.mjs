@@ -16,6 +16,7 @@
  *    the charts a trend to show.
  *  - Each case is Resolved, Fined or still Open; a fine has an amount, and a
  *    resolution has a time.
+ *  - About half carry an evidence photograph, keyed to the rule broken.
  *
  * Seeded, so the file is reproducible.
  *
@@ -181,6 +182,46 @@ const TYPES = [
   ["Fallen vehicle", 10, 50],
 ];
 
+/**
+ * The evidence photograph, where a case has one.
+ *
+ * Keyed off the rule that was broken, so the picture agrees with the words
+ * printed beside it: a scooter in a hedge under "Sidewalk parking" is worse
+ * than no picture, because it teaches a reader to stop trusting the row.
+ *
+ * Roughly half of cases carry one, which is the point of the column. An
+ * operator's own detection is a coordinate and a timestamp; a photograph
+ * turns up when somebody -- a citizen, an inspector -- was standing there.
+ * A feed where every row had one would never exercise the panel's other
+ * state, and that state is the common one.
+ *
+ * The files are the six generated scenes under public/mockups/photos, which
+ * exist for the control mockup. Pointed at rather than copied: a second set
+ * of the same 2MB in a public repo to buy a tidier path is the worse trade.
+ */
+const PHOTOS = {
+  "Sidewalk parking": ["pavement.jpg", "kerb.jpg"],
+  "Outside parking zone": ["grass.jpg", "doorway.jpg"],
+  "No-parking zone": ["doorway.jpg", "kerb.jpg"],
+  "Blocking access": ["doorway.jpg", "cyclelane.jpg"],
+  "Fallen vehicle": ["hedge.jpg", "pavement.jpg"],
+};
+
+/*
+ * Its own stream, not the shared `rnd`. Drawing from that one would advance it
+ * by a draw per row and shift every number after it, so adding a column would
+ * rewrite all 1,200 rows -- a diff in which the one real change is invisible,
+ * and a silent re-roll of a dataset other pages quote figures from.
+ */
+const photoRnd = mulberry32(SEED ^ 0x50484f54);
+
+function photoFor(type) {
+  if (photoRnd() > 0.55) return "";
+  const set = PHOTOS[type];
+  if (!set) return "";
+  return `/mockups/photos/${set[Math.floor(photoRnd() * set.length)]}`;
+}
+
 function typeWeight([type, base], { kind, hour, day }) {
   const late = hour >= 22 || hour <= 3;
   switch (type) {
@@ -226,6 +267,7 @@ for (let n = 0; n < COUNT; n++) {
   rows.push([
     uuid(), provider, device.id, device.vehicle, type, status,
     status === "Fined" ? fine : "", iso(detected), resolved,
+    photoFor(type),
     `POINT (${p[0].toFixed(5)} ${p[1].toFixed(5)})`,
   ]);
 }
@@ -234,7 +276,7 @@ rows.sort((a, b) => a[7].localeCompare(b[7]));
 const quote = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 const header = [
   "infringement_id", "provider_name", "device_id", "vehicle_type", "infringement_type",
-  "status", "fine_eur", "detected_at", "resolved_at", "location",
+  "status", "fine_eur", "detected_at", "resolved_at", "photo", "location",
 ];
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, [header, ...rows].map((r) => r.map(quote).join(",")).join("\n") + "\n");
