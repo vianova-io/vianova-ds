@@ -1340,6 +1340,181 @@ function ContextPanelBody({
   );
 }
 
+/** One street the search offers, with every segment of it folded together. */
+type StreetHit = {
+  name: string;
+  segments: number;
+  volume: number;
+  /** [west, south, east, north], so the camera can frame the whole street. */
+  bounds: [number, number, number, number];
+};
+
+/** Below this the list stays shut: one letter matches a third of Zürich. */
+const MIN_STREET_QUERY = 2;
+/** How many streets the list offers before it stops. */
+const MAX_STREET_HITS = 8;
+
+/**
+ * The street search, with the list it was missing.
+ *
+ * What it replaced: a field that did nothing at all until Enter, then flew to
+ * the first segment whose name contained the text, in file order, silently.
+ * Nothing said Enter was wanted, nothing said anything had been found, and a
+ * search with no match was indistinguishable from a search not yet run --
+ * three states drawn identically. "west" matches 26 segments under 5 names
+ * here, and the one you got was whichever the export happened to write first,
+ * with no way to reach the others.
+ *
+ * So: a list, as you type. Grouped by NAME rather than by segment, because
+ * the export cuts a street at every junction and nobody is looking for the
+ * fourth 80-metre piece of Badenerstrasse -- 7,205 segments carry 1,574
+ * names. Busiest first, which is both the useful order on a flow layer and
+ * the order the rest of this panel reads things in.
+ *
+ * At module level, not nested in the block: a component declared inside
+ * another one is a new type on every render, so React unmounts and remounts
+ * it -- and a search field that loses focus on every keystroke is worse than
+ * the one this replaces.
+ */
+function StreetSearch({
+  value,
+  onValueChange,
+  hits,
+  hidden,
+  onChoose,
+  onEscape,
+  inputRef,
+  className,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  hits: StreetHit[];
+  /** Streets the text matches that the layer's filters are hiding. */
+  hidden: number;
+  onChoose: (hit: StreetHit) => void;
+  /** The phone's overlay closing itself, once Escape has no list to shut. */
+  onEscape?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+  className?: string;
+}) {
+  const listId = `${React.useId()}-streets`;
+  const [open, setOpen] = React.useState(false);
+  const [active, setActive] = React.useState(0);
+  const showList = open && value.trim().length >= MIN_STREET_QUERY;
+  const current = hits[active] ?? hits[0];
+
+  const take = (hit?: StreetHit) => {
+    if (!hit) return;
+    setOpen(false);
+    onChoose(hit);
+  };
+
+  return (
+    <div className={cn("relative", className)}>
+      <InputGroup className="w-full bg-card/95 backdrop-blur">
+        <InputGroupAddon>
+          <Search />
+        </InputGroupAddon>
+        <InputGroupInput
+          ref={inputRef}
+          value={value}
+          role="combobox"
+          aria-expanded={showList}
+          aria-controls={showList ? listId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            showList && current ? `${listId}-${hits.indexOf(current)}` : undefined
+          }
+          onChange={(event) => {
+            onValueChange(event.target.value);
+            setOpen(true);
+            setActive(0);
+          }}
+          onFocus={() => setOpen(true)}
+          /* Blur rather than a listener on the document: the rows prevent
+             their own mousedown, so clicking one is not a blur that closes
+             the list out from under the click. */
+          onBlur={() => setOpen(false)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              if (!hits.length) return;
+              setOpen(true);
+              setActive(
+                (i) =>
+                  (i + (event.key === "ArrowDown" ? 1 : hits.length - 1)) %
+                  hits.length,
+              );
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              take(current);
+            } else if (event.key === "Escape") {
+              /* The list first, the overlay second. One Escape should undo
+                 one thing, and the list is the thing in front. */
+              if (showList) setOpen(false);
+              else onEscape?.();
+            }
+          }}
+          placeholder="Search streets and junctions"
+          aria-label="Search streets and junctions"
+        />
+      </InputGroup>
+
+      {showList ? (
+        <div className="bg-popover/95 absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border shadow-lg backdrop-blur">
+          {hits.length ? (
+            <div role="listbox" id={listId} aria-label="Streets">
+              {hits.map((hit, index) => (
+                <div
+                  key={hit.name}
+                  role="option"
+                  id={`${listId}-${index}`}
+                  aria-selected={hit === current}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => take(hit)}
+                  className={cn(
+                    "flex cursor-pointer items-baseline justify-between gap-3 px-3 py-2 pointer-coarse:min-h-11",
+                    hit === current && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  {/* Wrapped to two lines, not truncated, for the reason the
+                      pick's panel gives: these names are compounds out of the
+                      export, and at this width a single truncated line cuts
+                      them at the hyphen -- which left two DIFFERENT streets
+                      in the same list reading as the same row. */}
+                  <span className="min-w-0 text-sm leading-snug break-words line-clamp-2">
+                    {hit.name}
+                  </span>
+                  {/* The volume first: on a flow layer it is why one
+                      Bahnhofstrasse is the one you meant. The segment count
+                      after it explains why the camera is about to frame a
+                      kilometre of road rather than a block. */}
+                  <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                    {plain.format(Math.round(hit.volume))} ·{" "}
+                    {hit.segments === 1
+                      ? "1 segment"
+                      : `${hit.segments} segments`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            /* Two different nothings. A street the filters are hiding is not
+               a street that does not exist, and telling a reader the second
+               when the first is true sends them looking for a typo. */
+            <p className="text-muted-foreground px-3 py-2 text-xs">
+              {hidden
+                ? `${hidden === 1 ? "One street matches" : `${hidden} streets match`}, hidden by this layer's filters.`
+                : "No street or junction matches."}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The right dock's width, from lg up, in pixels.
  *
@@ -3004,17 +3179,67 @@ export function MapWorkspace({
    * street and junction -- so the honest version of this control searches
    * those and moves the camera.
    */
-  const runSearch = () => {
+  const streetHits = React.useMemo<StreetHit[]>(() => {
     const needle = place.trim().toLowerCase();
-    if (!needle) return;
-    const hit = features.find((f) =>
-      f.properties.name.toLowerCase().includes(needle),
+    if (needle.length < MIN_STREET_QUERY) return [];
+    const by = new Map<string, StreetHit>();
+    for (const f of features) {
+      const name = f.properties.name;
+      if (!name.toLowerCase().includes(needle)) continue;
+      let hit = by.get(name);
+      if (!hit) {
+        hit = { name, segments: 0, volume: 0, bounds: [180, 90, -180, -90] };
+        by.set(name, hit);
+      }
+      hit.segments += 1;
+      hit.volume += f.properties.volume;
+      for (const [lng, lat] of f.geometry.coordinates) {
+        if (lng < hit.bounds[0]) hit.bounds[0] = lng;
+        if (lat < hit.bounds[1]) hit.bounds[1] = lat;
+        if (lng > hit.bounds[2]) hit.bounds[2] = lng;
+        if (lat > hit.bounds[3]) hit.bounds[3] = lat;
+      }
+    }
+    return [...by.values()]
+      .sort((a, b) => b.volume - a.volume)
+      .slice(0, MAX_STREET_HITS);
+  }, [features, place]);
+
+  /**
+   * Streets the text matches in the layer but not on the map.
+   *
+   * Searched over `features`, which is what is DRAWN -- flying to a road the
+   * filters have removed lands you on empty basemap, which reads as the
+   * search having missed. Counted here so the empty list can say which kind
+   * of nothing it is. Only computed when there is nothing drawn to offer,
+   * since that is the only state that asks the question.
+   */
+  const hiddenStreets = React.useMemo(() => {
+    const needle = place.trim().toLowerCase();
+    if (needle.length < MIN_STREET_QUERY || streetHits.length || !all) return 0;
+    const names = new Set<string>();
+    for (const f of all) {
+      if (f.properties.name.toLowerCase().includes(needle))
+        names.add(f.properties.name);
+    }
+    return names.size;
+  }, [all, place, streetHits]);
+
+  /**
+   * Frames the whole street, rather than flying to one segment at a fixed
+   * zoom. The export cuts a street at every junction, so "Badenerstrasse" is
+   * 75 of them over three kilometres; zoom 14 on the first one put most of
+   * what was asked for off the screen.
+   */
+  const goToStreet = (hit: StreetHit) => {
+    const [west, south, east, north] = hit.bounds;
+    mapRef.current?.fitBounds(
+      [
+        [west, south],
+        [east, north],
+      ],
+      { padding: 96, maxZoom: 16, duration: 600 },
     );
-    if (!hit) return;
-    mapRef.current?.flyTo({
-      center: midpoint(hit.geometry.coordinates),
-      zoom: 14,
-    });
     // Collapses on a hit, and only on the phone, where the field is covering
     // the map it was asked to fly.
     setSearchOpen(false);
@@ -3282,25 +3507,20 @@ export function MapWorkspace({
                 the field and the drawing tools -- and nothing else. */}
             {edgeBar ? null : deskPanelToggle("data")}
 
-            {/* Behaviour lives in runSearch, which the phone overlay shares.
-                Production's field is a fixed 350px; 320 at lg is the nearest
-                step that leaves the cluster inside a 726px bar at the smallest
-                lg viewport, and 12rem is what fits at md, where the third
-                column also carries the panel switcher and the basemap tile. */}
-            <InputGroup className="hidden w-48 bg-card/95 backdrop-blur md:flex lg:w-80">
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={place}
-                onChange={(event) => setPlace(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") runSearch();
-                }}
-                placeholder="Search streets and junctions"
-                aria-label="Search streets and junctions"
-              />
-            </InputGroup>
+            {/* Behaviour lives in StreetSearch, which the phone overlay
+                shares. Production's field is a fixed 350px; 320 at lg is the
+                nearest step that leaves the cluster inside a 726px bar at the
+                smallest lg viewport, and 12rem is what fits at md, where the
+                third column also carries the panel switcher and the basemap
+                tile. */}
+            <StreetSearch
+              className="hidden w-48 md:block lg:w-80"
+              value={place}
+              onValueChange={setPlace}
+              hits={streetHits}
+              hidden={hiddenStreets}
+              onChoose={goToStreet}
+            />
 
             {/* Below md the field is this button, and opening it reveals the
                 overlay at the end of the bar. A disclosure, so aria-expanded --
@@ -3557,22 +3777,16 @@ export function MapWorkspace({
 
           {searchOpen ? (
             <div className="bg-card/95 absolute inset-0 flex items-center gap-2 px-2 backdrop-blur md:hidden">
-              <InputGroup className="flex-1">
-                <InputGroupAddon>
-                  <Search />
-                </InputGroupAddon>
-                <InputGroupInput
-                  ref={searchFieldRef}
-                  value={place}
-                  onChange={(event) => setPlace(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") runSearch();
-                    if (event.key === "Escape") setSearchOpen(false);
-                  }}
-                  placeholder="Search streets and junctions"
-                  aria-label="Search streets and junctions"
-                />
-              </InputGroup>
+              <StreetSearch
+                className="flex-1"
+                inputRef={searchFieldRef}
+                value={place}
+                onValueChange={setPlace}
+                hits={streetHits}
+                hidden={hiddenStreets}
+                onChoose={goToStreet}
+                onEscape={() => setSearchOpen(false)}
+              />
               <Button
                 variant="ghost"
                 size="icon"

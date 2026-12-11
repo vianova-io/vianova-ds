@@ -189,7 +189,9 @@ test.describe("the map workspace toolbar", () => {
     const before = await bar.boundingBox();
     await trigger.click();
 
-    const field = bar.getByRole("textbox", { name: "Search streets and junctions" });
+    // A combobox since the field grew a list of streets; it is still the same
+    // input, and this test is about the row it opens over.
+    const field = bar.getByRole("combobox", { name: "Search streets and junctions" });
     await expect(field).toBeFocused();
 
     const after = await bar.boundingBox();
