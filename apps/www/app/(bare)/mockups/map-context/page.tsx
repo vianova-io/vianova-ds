@@ -111,19 +111,19 @@ export default function MapContextHarness() {
           looking at. Switch the visualisation to Grid or Clusters and click
           those too. Everything is live.
         </p>
-        {/* Said out loud because the first click a reviewer makes is on the
-            dots, and nothing happens. The block opens over Lisbon with two
-            sample feeds drawn, while its own Vehicle Flows layer is the
-            Zürich export and is off-camera -- so the one layer the panel
-            covers is the one thing not on screen when you arrive. */}
+        {/* The block opens over Lisbon with the sample feeds drawn, while its
+            own Vehicle Flows layer is the Zürich export and is off-camera --
+            so the two things a click can land on are never on screen at the
+            same time, and a reviewer who only pans Lisbon never sees a road
+            panel at all. */}
         <p className="text-muted-foreground max-w-3xl text-sm">
-          <strong className="text-foreground">Where to click.</strong> The
-          panel reads the <strong>Vehicle Flows</strong> layer, which is the
-          Z&uuml;rich export &mdash; and the block opens over Lisbon, where the
-          two things drawn are sample feeds. Type a street into the search
-          (&ldquo;strasse&rdquo; will do) to fly to the flows. Clicking a
-          sample feed&rsquo;s dots does nothing yet; whether those get the same
-          panel is a separate open question.
+          <strong className="text-foreground">Where to click.</strong> Two
+          kinds of mark answer. The <strong>sample feeds</strong> are the dots
+          the block opens on, over Lisbon: click one for the row behind it, its
+          own columns under the hub&rsquo;s labels. The{" "}
+          <strong>Vehicle Flows</strong> layer is the Z&uuml;rich export and is
+          off-camera on arrival &mdash; type a street into the search
+          (&ldquo;strasse&rdquo; will do) to fly to it, then click a road.
         </p>
         {/* The history, kept because the arrangement looks arbitrary without
             it: a tab row is the answer to a question two earlier builds got

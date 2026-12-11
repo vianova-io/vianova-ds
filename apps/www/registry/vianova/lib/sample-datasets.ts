@@ -268,6 +268,7 @@ export const SAMPLE_COLUMN_LABELS: Record<string, string> = {
   event_type: "Event",
   battery_pct: "Battery",
   event_time: "Event time",
+  last_event_time: "Last seen",
   state: "State",
   zone_type: "Zone type",
   max_vehicles: "Capacity",
@@ -281,6 +282,9 @@ export const SAMPLE_COLUMN_LABELS: Record<string, string> = {
   vehicle_cap: "Vehicle cap",
   valid_from: "Valid from",
   valid_to: "Valid to",
+  trip_id: "Trip id",
+  event_id: "Event id",
+  infringement_id: "Infringement id",
 };
 
 /** Falls back to the raw column name, which is still better than nothing. */
@@ -404,18 +408,30 @@ function* geometryRows(sample: ParsedSample, keep?: RowPredicate) {
   }
 }
 
-/** Points for a layer coloured by `column`, capped at MAX_MAP_POINTS. */
+/**
+ * Points for a layer coloured by `column`, capped at MAX_MAP_POINTS.
+ *
+ * Each point carries the row it came from, by reference -- no copy, and
+ * nothing is serialised by holding it. A caller that wants to inspect a click
+ * needs the row and cannot zip the two lists by index afterwards: this skips a
+ * row whose geometry cell is blank or unreadable, so the lists fall out of
+ * step at the first bad cell and every value after it lands on the wrong mark.
+ */
 export function pointsBy(
   sample: ParsedSample,
   column: string | undefined,
   keep?: RowPredicate,
 ) {
   const at = column ? sample.header.indexOf(column) : -1;
-  const points: { position: [number, number]; category: string }[] = [];
+  const points: {
+    position: [number, number];
+    category: string;
+    row: string[];
+  }[] = [];
   for (const { row, cell } of geometryRows(sample, keep)) {
     const position = firstPosition(cell);
     if (!position) continue;
-    points.push({ position, category: at >= 0 ? (row[at] ?? "") : "" });
+    points.push({ position, category: at >= 0 ? (row[at] ?? "") : "", row });
     if (points.length >= MAX_MAP_POINTS) break;
   }
   return points;

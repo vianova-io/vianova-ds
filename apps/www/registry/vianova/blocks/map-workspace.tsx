@@ -808,13 +808,73 @@ const PICKABLE = [
  * an aggregate of segments and has no road name, no speed limit and no single
  * road type, so handing the panel a segment's shape would mean inventing four
  * fields and labelling them as read.
+ *
+ * A row is a dot from one of the data hub's feeds, and it cannot have a shape
+ * at all: a trip, an infringement and a vehicle have nothing in common to name
+ * fields after. So it carries its fields already labelled and already read, and
+ * the panel prints what it is given. That is also why a row has no number and
+ * no ranking -- a feed's dots carry a category, not a measure, and there is
+ * nothing on the layer to be busier than.
  */
 type Pick =
   | { kind: "segment"; at: [number, number]; of: FlowProperties }
-  | { kind: "cell"; at: [number, number]; volume: number; count: number };
+  | { kind: "cell"; at: [number, number]; volume: number; count: number }
+  | {
+      kind: "row";
+      at: [number, number];
+      /** The feed the dot belongs to, by its title. */
+      source: string;
+      /** The value the layer is coloured by, where it has one. */
+      category: string;
+      fields: { label: string; value: string }[];
+    };
 
 /** Where a pick's number sits in the layer it was picked from. */
 type Standing = { above: number; total: number; max: number };
+
+/** How many of a row's columns the panel prints before it stops. */
+const MAX_ROW_FIELDS = 10;
+
+/**
+ * A clicked dot's own columns, as labelled facts.
+ *
+ * `category` is dropped: it is already the panel's heading, and repeating it
+ * as a fact spends one of ten rows saying the same thing twice. The order is
+ * the file's own column order, which is the order the data hub's table shows,
+ * so a reader who has seen one recognises the other.
+ *
+ * Capped, because a feed decides its own width: these files run to a dozen
+ * columns and nothing stops the next one from having forty. Ten is about what
+ * a 340px column holds without becoming a thing to scroll rather than read.
+ *
+ * Identifiers go last, which is the one place the file's order is overruled.
+ * Every one of these feeds opens with a UUID or two, and a UUID is 36
+ * characters that wrap to two lines and tell a reader nothing they could not
+ * have guessed -- so in file order the panel spends its first third saying
+ * which row this is before it says anything about it. They are kept rather
+ * than dropped: an id is the one field somebody chasing a particular vehicle
+ * through a support ticket actually needs.
+ */
+const isIdColumn = (name: string) => name === "id" || name.endsWith("_id");
+
+function rowFields(
+  properties: Record<string, unknown>,
+  units?: Record<string, string>,
+) {
+  const facts: { label: string; value: string }[] = [];
+  const ids: { label: string; value: string }[] = [];
+  for (const [name, value] of Object.entries(properties)) {
+    if (name === "category") continue;
+    const text = String(value ?? "").trim();
+    if (!text) continue;
+    const unit = units?.[name];
+    (isIdColumn(name) ? ids : facts).push({
+      label: columnLabel(name),
+      value: unit ? `${text} ${unit}` : text,
+    });
+  }
+  return [...facts, ...ids].slice(0, MAX_ROW_FIELDS);
+}
 
 /**
  * One fact, as a row of the panel's definition list.
@@ -841,9 +901,9 @@ function Fact({
 }
 
 /**
- * What the map says about the one thing you clicked.
+ * Everything the panel says about a pick, worked out once.
  *
- * A COLUMN, AND NOT A BUBBLE ON THE MARK. The control workspace built the
+ * A PANEL, AND NOT A BUBBLE ON THE MARK. The control workspace built the
  * bubble first and then took it out, and the note it left is the reason this
  * was never written as one: a tooltip at the mark can hold a name, a number
  * and a line, which is enough to recognise what you clicked and nothing like
@@ -853,36 +913,37 @@ function Fact({
  * sits, so it is never twice in the same place and the eye has to find it
  * again every time.
  *
- * It docks where the Charts panel docks, and Charts gives way. Two 340px
- * columns on one edge need 712px of a 728px canvas at the narrowest lg
- * viewport, so they cannot both be there; and of the two, the one that must
- * win is the one you just clicked for.
- *
- * It WRAPS TO ITS CONTENT at both tiers rather than filling its slot: a
- * segment is six facts, and a column of empty card below them says the panel
- * is still loading something. The ceiling is the slot's, so a long road name
- * and a scrollbar are the worst case rather than a panel off the bottom.
- */
-/**
- * Everything the panel says about a pick, worked out once.
- *
- * Pulled out of the panel because TWO arrangements render it and the words
- * must not drift between them: an overlay docked on the right, and a tab in
- * the Charts panel's own header. A second copy of the ranking sentence is a
- * second place for "busier than 100%" to come back.
+ * Here rather than inside the panel because three kinds of pick render through
+ * one body and the words must not drift between them. A second copy of the
+ * ranking sentence is a second place for "busier than 100%" to come back.
  */
 function pickCopy(pick: Pick, standing: Standing | null) {
   const segment = pick.kind === "segment" ? pick.of : null;
+  const row = pick.kind === "row" ? pick : null;
   const volume = segment ? segment.volume : pick.kind === "cell" ? pick.volume : 0;
 
-  const name = segment
-    ? segment.name || "Unnamed road"
-    : `${CELL_METRES} m cell`;
-  const kind = segment
-    ? [ROAD_LABELS[segment.road] ?? segment.road, `${segment.speed} km/h`]
-        .filter(Boolean)
-        .join(" · ")
-    : `${plain.format(pick.kind === "cell" ? pick.count : 0)} segments inside it`;
+  /*
+   * A row is named by the value it is COLOURED by, with the feed underneath.
+   *
+   * "Bolt" over "Parking infringements" is the pairing a reader can place at a
+   * glance, because the colour of the dot they clicked is the thing they can
+   * already see. The feed's own title is the fallback for a layer with no
+   * category column, where there is nothing else to call one dot.
+   */
+  const name = row
+    ? row.category || row.source
+    : segment
+      ? segment.name || "Unnamed road"
+      : `${CELL_METRES} m cell`;
+  const kind = row
+    ? row.category
+      ? row.source
+      : "A single row"
+    : segment
+      ? [ROAD_LABELS[segment.road] ?? segment.road, `${segment.speed} km/h`]
+          .filter(Boolean)
+          .join(" · ")
+      : `${plain.format(pick.kind === "cell" ? pick.count : 0)} segments inside it`;
 
   /*
    * The sentence the number alone cannot say.
@@ -907,7 +968,9 @@ function pickCopy(pick: Pick, standing: Standing | null) {
    * quieter voice.
    */
   const noun = pick.kind === "cell" ? "cells" : "segments";
-  const rank = !standing
+  const rank = row
+    ? null
+    : !standing
     ? null
     : standing.total === 1
       ? `The only ${noun.slice(0, -1)} drawn`
@@ -923,9 +986,10 @@ function pickCopy(pick: Pick, standing: Standing | null) {
               ),
             )}% of the ${plain.format(standing.total)} ${noun} drawn`;
 
-  const share = standing && standing.max > 0 ? volume / standing.max : 0;
+  const share =
+    !row && standing && standing.max > 0 ? volume / standing.max : 0;
 
-  return { segment, volume, name, kind, noun, rank, share };
+  return { segment, row, volume, name, kind, noun, rank, share };
 }
 
 /**
@@ -945,7 +1009,10 @@ function ContextPanelBody({
   /** Narrows the layer to this road. Absent for a cell, which has no road. */
   onFilterToRoad?: () => void;
 }) {
-  const { segment, volume, name, kind, rank, share } = pickCopy(pick, standing);
+  const { segment, row, volume, name, kind, rank, share } = pickCopy(
+    pick,
+    standing,
+  );
 
   return (
     <FloatingPanelBody>
@@ -971,8 +1038,12 @@ function ContextPanelBody({
           {/* The headline number, at a size that can be read across a desk,
               with the comparison under it. A bar and not a figure beside it:
               the fraction of the busiest thing drawn is the one fact here
-              that the eye reads faster than the words. */}
-          <div className="space-y-1.5">
+              that the eye reads faster than the words.
+
+              Absent for a feed's dot, which has no measure to headline. A
+              zero in that type at that size would be read as a fact about the
+              thing clicked rather than as "this layer does not have one". */}
+          <div className={cn("space-y-1.5", row && "hidden")}>
             <p className="text-2xl leading-none font-semibold tabular-nums">
               {plain.format(Math.round(volume))}
               <span className="text-muted-foreground ml-1.5 text-xs font-normal">
@@ -996,7 +1067,19 @@ function ContextPanelBody({
           </div>
 
           <dl className="divide-border divide-y border-t">
-            {segment ? (
+            {row ? (
+              /* Printed, not interpreted. The panel has no idea what a feed's
+                 columns mean, so it shows them in the file's own order with
+                 the hub's labels, and a long value wraps rather than being
+                 cut -- an id or a timestamp is useless at half its length. */
+              row.fields.map((field) => (
+                <Fact key={field.label} label={field.label}>
+                  <span className="break-words whitespace-normal">
+                    {field.value}
+                  </span>
+                </Fact>
+              ))
+            ) : segment ? (
               <>
                 <Fact label="Average volume">
                   {plain.format(Math.round(segment.avg))}
@@ -2228,6 +2311,36 @@ export function MapWorkspace({
   const drawingRef = React.useRef(drawMode);
   drawingRef.current = drawMode;
 
+  /**
+   * The feed dots a click may land on, under the ids SampleMapLayer draws
+   * them with, carrying what the panel needs to label a row.
+   *
+   * Two ids per feed and one mark: useCategoryPointLayer paints the colour dot
+   * below `logoZoom` and the operator badge above it, handing over by
+   * maxzoom/minzoom, so exactly one of the pair is ever under the pointer.
+   *
+   * Built from the ADDED feeds rather than the visible ones. A search in the
+   * data panel unmounts the cards it filters out, which takes their layers off
+   * the map -- and the hit test already drops any id the map does not have, so
+   * the broader list costs nothing and cannot go stale the other way.
+   */
+  const feedTargets = React.useMemo(
+    () =>
+      addedFeeds.flatMap((feed) =>
+        [`${feed.id}-points-dots`, `${feed.id}-points-logos`].map((id) => ({
+          id,
+          title: feed.title,
+          units: feed.units,
+        })),
+      ),
+    [addedFeeds],
+  );
+  /* In a ref for the same reason drawMode is: a filter inside a feed's card
+     changes what is drawn several times a second, and rebinding the map's
+     click and mousemove handlers on each of those is work for nothing. */
+  const feedTargetsRef = React.useRef(feedTargets);
+  feedTargetsRef.current = feedTargets;
+
   React.useEffect(() => {
     if (!map || contextPanel === "shipped") return;
 
@@ -2235,7 +2348,13 @@ export function MapWorkspace({
       // Whatever is actually drawn, not what `viz` says: syncLayer tears every
       // layer down and rebuilds it, so for a frame during a visualisation
       // change the state and the style disagree.
-      const layers = PICKABLE.filter((id) => map.getLayer(id));
+      const feeds = feedTargetsRef.current.filter((target) =>
+        map.getLayer(target.id),
+      );
+      const layers = [
+        ...PICKABLE.filter((id) => map.getLayer(id)),
+        ...feeds.map((target) => target.id),
+      ];
       if (!layers.length) return null;
 
       let hits;
@@ -2279,6 +2398,17 @@ export function MapWorkspace({
       // roads. `point_count` is MapLibre's own marker for the clustered
       // feature, so the single points in the same source fall through.
       if (typeof properties.point_count === "number") return "cluster";
+
+      const feed = feeds.find((target) => target.id === best.layer.id);
+      if (feed) {
+        return {
+          kind: "row",
+          at,
+          source: feed.title,
+          category: String(properties.category ?? ""),
+          fields: rowFields(properties, feed.units),
+        };
+      }
 
       if (best.layer.id === "flows-grid-fill") {
         return {
@@ -2390,7 +2520,9 @@ export function MapWorkspace({
    * only while a panel is open.
    */
   const standing = React.useMemo<Standing | null>(() => {
-    if (!pick) return null;
+    // A feed's dots carry a category and no measure, so there is nothing on
+    // that layer for one of them to be busier than.
+    if (!pick || pick.kind === "row") return null;
     const values =
       pick.kind === "cell"
         ? cells.map((c) => c.properties.volume)
@@ -3613,7 +3745,11 @@ export function MapWorkspace({
                   <TabsList>
                     <TabsTrigger value="charts">Charts</TabsTrigger>
                     <TabsTrigger value="pick">
-                      {pick.kind === "cell" ? "Cell" : "Segment"}
+                      {pick.kind === "cell"
+                        ? "Cell"
+                        : pick.kind === "row"
+                          ? "Point"
+                          : "Segment"}
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
