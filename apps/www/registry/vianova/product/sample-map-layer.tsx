@@ -20,6 +20,28 @@ import { DataLayerCard } from "@/registry/vianova/product/data-layer-card";
 import { CategoryBadge } from "@/registry/vianova/product/category-badge";
 import { FilterBuilder } from "@/registry/vianova/product/filter-builder";
 import { FilterFacets } from "@/registry/vianova/product/filter-facets";
+import type { DurationUnit } from "@/registry/vianova/lib/duration-scale";
+
+/**
+ * Unit strings a data library may declare that mean "this column is a time".
+ *
+ * Number is still the inferred default; a column becomes a duration only
+ * because someone said what its numbers count. That is the whole difference
+ * between a filter that reads "4h" and one that reads "14400".
+ */
+const DURATION_UNITS: Record<string, DurationUnit> = {
+  s: "s",
+  sec: "s",
+  secs: "s",
+  seconds: "s",
+  min: "min",
+  mins: "min",
+  minutes: "min",
+  h: "h",
+  hr: "h",
+  hrs: "h",
+  hours: "h",
+};
 import { LegendCategorical } from "@/registry/vianova/product/legend-categorical";
 import { LegendRamp } from "@/registry/vianova/product/legend-ramp";
 import {
@@ -396,20 +418,27 @@ export function SampleMapLayer({
     if (!sample) return [];
     return sample.columns
       .filter((c) => c.type !== "geometry" && c.type !== "id")
-      .map((c) => ({
-        name: c.name,
-        label: columnLabel(c.name),
-        type:
-          c.type === "number"
-            ? ("number" as const)
-            : c.type === "timestamp"
-              ? ("date" as const)
-              : c.type === "category"
-                ? ("enum" as const)
-                : ("string" as const),
-        options: c.values?.map((v) => ({ value: v, label: v })),
-        unit: feed.units?.[c.name],
-      }));
+      .map((c) => {
+        const unit = feed.units?.[c.name];
+        const sourceUnit =
+          c.type === "number" && unit ? DURATION_UNITS[unit.toLowerCase()] : undefined;
+        return {
+          name: c.name,
+          label: columnLabel(c.name),
+          type: sourceUnit
+            ? ("duration" as const)
+            : c.type === "number"
+              ? ("number" as const)
+              : c.type === "timestamp"
+                ? ("date" as const)
+                : c.type === "category"
+                  ? ("enum" as const)
+                  : ("string" as const),
+          options: c.values?.map((v) => ({ value: v, label: v })),
+          unit,
+          sourceUnit,
+        };
+      });
   }, [feed.units, sample]);
 
   const fieldType =
@@ -455,6 +484,29 @@ export function SampleMapLayer({
       Object.fromEntries(sample.header.map((h, i) => [h, row[i] ?? ""])),
     );
   }, [sample]);
+
+  /**
+   * Min and max per duration column, read over every row rather than the ones
+   * the filter leaves. A scale that narrowed as the filter did would drag the
+   * thumb the reader had only just let go of.
+   */
+  const facetBounds = React.useMemo(() => {
+    const out: Record<string, { min: number; max: number }> = {};
+    for (const field of filterFields) {
+      if (field.type !== "duration") continue;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const row of allRows) {
+        const value = Number(row[field.name]);
+        if (!Number.isFinite(value)) continue;
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
+      if (min >= max) continue;
+      out[field.name] = { min, max };
+    }
+    return out;
+  }, [allRows, filterFields]);
 
   /**
    * The date cut, kept separate from the condition filter.
@@ -942,9 +994,14 @@ export function SampleMapLayer({
               />
               <Separator />
               <FilterFacets
-                fields={filterFields.filter((f) => f.type === "enum")}
+                fields={filterFields.filter(
+                  (f) =>
+                    f.type === "enum" ||
+                    (f.type === "duration" && facetBounds[f.name] !== undefined),
+                )}
                 value={filter}
                 onValueChange={setFilter}
+                bounds={facetBounds}
                 valueIcon={(_field, value) => operatorBadge(value)}
               />
             </div>

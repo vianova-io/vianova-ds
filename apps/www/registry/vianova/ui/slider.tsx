@@ -8,8 +8,28 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  getAriaLabel,
+  getAriaValueText,
   ...props
-}: SliderPrimitive.Root.Props) {
+}: SliderPrimitive.Root.Props & {
+  /**
+   * Names each thumb, by index.
+   *
+   * On a range slider both thumbs otherwise inherit one name from the root,
+   * so a screen reader announces "Duration, Duration" and the reader cannot
+   * tell which end they are holding.
+   */
+  getAriaLabel?: SliderPrimitive.Thumb.Props["getAriaLabel"];
+  /**
+   * Announces what the number means, by index.
+   *
+   * Base UI puts this on the thumb rather than the root, and the thumb is
+   * created here, so without forwarding it a caller cannot reach it at all.
+   * It matters for any slider whose value is an index into something -- a
+   * thumb reading "3" when the track shows "4h" is the whole point missed.
+   */
+  getAriaValueText?: SliderPrimitive.Thumb.Props["getAriaValueText"];
+}) {
   const _values = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)
@@ -41,6 +61,11 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
+            // Base UI documents this as required to render a multi-thumb
+            // slider on the server, and the docs site is a static export.
+            index={index}
+            getAriaLabel={getAriaLabel}
+            getAriaValueText={getAriaValueText}
             className="relative block size-3 shrink-0 rounded-full border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}

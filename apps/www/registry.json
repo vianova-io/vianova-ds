@@ -312,6 +312,19 @@
       ]
     },
     {
+      "name": "duration-scale",
+      "type": "registry:lib",
+      "title": "Duration Scale",
+      "description": "Duration Scale helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/duration-scale.ts",
+          "type": "registry:lib",
+          "target": "@lib/duration-scale.ts"
+        }
+      ]
+    },
+    {
       "name": "filter-ast",
       "type": "registry:lib",
       "title": "Filter Ast",
@@ -322,6 +335,9 @@
           "type": "registry:lib",
           "target": "@lib/filter-ast.ts"
         }
+      ],
+      "registryDependencies": [
+        "@vianova/duration-scale"
       ]
     },
     {
@@ -3408,6 +3424,7 @@
       "registryDependencies": [
         "@vianova/button",
         "@vianova/combobox",
+        "@vianova/duration-scale",
         "@vianova/filter-ast",
         "@vianova/input",
         "@vianova/slider",
@@ -3813,6 +3830,7 @@
         "@vianova/compare",
         "@vianova/data-layer-card",
         "@vianova/date-compare-panel",
+        "@vianova/duration-scale",
         "@vianova/filter-ast",
         "@vianova/filter-builder",
         "@vianova/filter-eval",

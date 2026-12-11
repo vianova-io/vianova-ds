@@ -4187,17 +4187,28 @@ function AlertList({
                               onClick={() => setLogging(alert.id)}
                               data-slot="alert-sent-log"
                               aria-label={`Sent log for ${alert.name}`}
-                              /* `scroll-mr-36` is for the NEXT control, not
-                                 this one. Tab scrolls this button only just
-                                 into view, which parks the row with the
-                                 switch 129px further right sitting flush on
-                                 the scroll edge -- and a control that is
-                                 already fully visible is never scrolled
-                                 again, so the switch's own `scroll-m-1` is
-                                 never consulted and its ring is cut. Asking
-                                 for the rest of the row here is what keeps
-                                 the pair of them off the edge. */
-                              className="text-muted-foreground hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 scroll-mr-36 truncate rounded underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+                              // `scroll-mr-72` is about the SWITCH, not this
+                              // button. On a phone the table is 64rem in a
+                              // 19rem scrollport, and tabbing to a control
+                              // scrolls it only just into view. Land here and
+                              // the next Tab goes to the row's switch -- which
+                              // at some of those resting places sits exactly
+                              // flush with the right edge, so Chrome judges it
+                              // already visible and does not scroll at all.
+                              // `scroll-px-1` on the scrollport cannot save it:
+                              // scroll padding shapes a scroll that happens,
+                              // and no scroll happens. The ring paints outside
+                              // the box, so it lands past the clip.
+                              //
+                              // Asking for the rest of the row to the right of
+                              // this button settles it: focus comes to rest at
+                              // the end of the row instead, where the last
+                              // cell's own inset is there for the ring to paint
+                              // on -- the invariant the switch was written
+                              // against. 18rem clears Last sent plus On with
+                              // room to spare, and a value past the end of the
+                              // scroll simply rests at the end.
+                              className="text-muted-foreground hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 scroll-mr-72 truncate rounded underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <RelativeTime
                                 iso={alert.lastSentAt}

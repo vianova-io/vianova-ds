@@ -13,7 +13,30 @@ export type SearchableComponent = {
    * objects do not carry them.
    */
   relatedNames?: readonly string[];
+  /**
+   * The variants this component has examples for -- "duration", "range" --
+   * from `variantName` over its example file names.
+   *
+   * Optional for the same reason as `relatedNames`: the rail groups and never
+   * searches.
+   */
+  variantNames?: readonly string[];
 };
+
+/**
+ * The variant a `<component>-<variant>` example file names.
+ *
+ * `filter-facets-duration` under `filter-facets` is "duration". The prefix is
+ * stripped rather than assumed away, because an example whose name does not
+ * start with its component's is shown under its own name on the page, and the
+ * label here has to be the one the reader will see when they arrive.
+ */
+export function variantName(component: string, example: string): string {
+  const suffix = example.startsWith(`${component}-`)
+    ? example.slice(component.length + 1)
+    : example;
+  return suffix.replaceAll("-", " ");
+}
 
 /**
  * Every query word must match somewhere, but not necessarily in the same field.
@@ -29,6 +52,7 @@ export function matchesQuery(component: SearchableComponent, query: string): boo
   if (!words.length) return true;
 
   const related = component.relatedNames ?? [];
+  const variants = (component.variantNames ?? []).filter((v) => v !== "default");
 
   const haystack = [
     component.title,
@@ -51,6 +75,14 @@ export function matchesQuery(component: SearchableComponent, query: string): boo
     // its name, so the hyphen-stripped form already covers every word in it.
     ...related,
     ...related.map((n) => n.replaceAll("-", " ")),
+    // A variant is a reason to come looking. The duration filter is a variant
+    // of Filter Facets, not a component of its own, so nothing on this page
+    // said the word "duration" and a reader who knew exactly what they wanted
+    // had to already know which component it had been built into.
+    //
+    // "default" is dropped on the way in: every component has one, so it
+    // names no variant and would match everything.
+    ...variants,
   ]
     .join(" ")
     .toLowerCase();
