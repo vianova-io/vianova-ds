@@ -1455,7 +1455,21 @@ function DockResizeHandle({
         handle.addEventListener("pointerup", done);
         handle.addEventListener("pointercancel", done);
       }}
-      className="group absolute inset-y-0 left-0 z-10 hidden w-2 touch-none cursor-col-resize lg:block pointer-coarse:w-4"
+      /* The focus ring is drawn INSIDE the strip, which is what the negative
+         offset is for, and it is the only place it can go. This handle is
+         pinned to `inset-y-0 left-0` of a FloatingPanel, and that panel is
+         `overflow-hidden` so its rounded corners clip -- so anything painted
+         outside this box is cut on three sides at once. It was: the browser's
+         own 1px outline, which nothing here had replaced, and the focus-ring
+         crawl read it as clipped top, bottom and left.
+         Neither side of that can give. Moving the handle inboard would stop it
+         being the edge you reach for, and the panel needs to clip.
+         A `ring` is no use either -- Tailwind draws one as a box-shadow, which
+         is always outside. An outline with a negative offset is the one focus
+         indicator that lands within the border box, so `overflow-hidden` has
+         nothing to cut. 2px of it, in the ring colour, reads as the grab bar
+         lighting up. */
+      className="group absolute inset-y-0 left-0 z-10 hidden w-2 touch-none cursor-col-resize focus-visible:outline-2 focus-visible:outline-ring focus-visible:[outline-offset:-3px] lg:block pointer-coarse:w-4"
     >
       <span
         aria-hidden
