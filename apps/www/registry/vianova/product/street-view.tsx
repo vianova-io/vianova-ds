@@ -24,7 +24,15 @@ import { cn } from "@/registry/vianova/lib/utils";
  * here. A copy deployed without the secret simply has no live Street View in
  * it. The expression must read `process.env.NEXT_PUBLIC_...` verbatim,
  * because Next inlines it at build time by matching the text.
+ *
+ * `process` itself is declared locally, as every other item in the registry
+ * that reads the environment does, so that this file still compiles once it is
+ * installed into a project that has no @types/node. The registry consume smoke
+ * test builds exactly such a project, and it is the reason this is not left to
+ * the consumer.
  */
+declare const process: { env: Record<string, string | undefined> };
+
 const MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? "";
 
 /**
