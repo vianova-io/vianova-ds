@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-import { BLOCKS, NON_MAP_BLOCKS, settle } from "./examples";
+import { BLOCKS, blockRoots, settle, waitForBlock } from "./examples";
 
 /**
  * The touch floor across the whole registry, measured under a coarse pointer.
@@ -262,13 +262,6 @@ const MEASURE = /* js */ `((ROOTS, AA) => {
   return read.map(({ el, c, rect, ...rest }) => rest);
 })(__ROOTS__, __AA__)`;
 
-/** Same scoping `a11y.spec.ts` uses: the block's own markup, never the shell. */
-function rootsFor(block: string): string[] {
-  return NON_MAP_BLOCKS.includes(block)
-    ? [`[data-slot=${block}]`]
-    : ["[data-slot=map-toolbar]", "[data-slot=floating-panel]"];
-}
-
 async function measure(page: import("@playwright/test").Page, roots: string[] | null) {
   const script = MEASURE.replace("__ROOTS__", JSON.stringify(roots)).replace("__AA__", String(AA_FLOOR));
   return (await page.evaluate(script)) as Target[];
@@ -290,6 +283,21 @@ test.describe("touch targets", () => {
       });
 
       /**
+       * Room for the block to arrive before the clock runs out.
+       *
+       * These tests are a page load, a wait for the block, and one pass over
+       * the DOM -- about two seconds each when the machine is idle. But the
+       * wait is allowed 15s of the 30s default on its own, so a runner slow
+       * enough to need most of it leaves the load and the measurement to
+       * share what is left, and the suite reports a timeout instead of a
+       * number. `focus-ring.spec.ts` gives its block crawls their own budget
+       * for the same reason and states it plainly: a timeout is not a finding,
+       * and it must not be able to pass for one. Nothing here is skipped and
+       * no assertion is softer; a crawl that has genuinely hung still fails.
+       */
+      test.describe.configure({ timeout: 60_000 });
+
+      /**
        * The conformance floor. Every registry control on every block clears
        * 24x24, or earns one of 2.5.8's own exceptions.
        */
@@ -297,8 +305,15 @@ test.describe("touch targets", () => {
         test(`${block} clears the ${AA_FLOOR}px WCAG floor`, async ({ page }) => {
           await page.goto(`/blocks/${block}`);
           await settle(page);
+          // Every number below comes from one pass over the DOM, so the block
+          // has to be there for that pass. `settle` cannot promise it -- see
+          // `waitForBlock`. Without this the measurement ran against an empty
+          // subtree whenever the block's chunk was slow, and the assertion
+          // below reported "the scope matched nothing" on a different block
+          // each time.
+          await waitForBlock(page, block);
 
-          const targets = await measure(page, rootsFor(block));
+          const targets = await measure(page, blockRoots(block));
           const scoped = targets.filter((t) => t.scoped);
           expect(scoped.length, `no controls found in ${block} -- the scope matched nothing`)
             .toBeGreaterThan(0);
@@ -328,8 +343,9 @@ test.describe("touch targets", () => {
         test(`${block} holds the ${TOUCH_FLOOR}px touch floor`, async ({ page }) => {
           await page.goto(`/blocks/${block}`);
           await settle(page);
+          await waitForBlock(page, block);
 
-          const targets = await measure(page, rootsFor(block));
+          const targets = await measure(page, blockRoots(block));
           const scoped = targets.filter((t) => t.scoped && !t.skipped);
           expect(scoped.length, `no controls found in ${block}`).toBeGreaterThan(0);
 
