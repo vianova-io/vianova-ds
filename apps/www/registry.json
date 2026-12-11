@@ -1018,6 +1018,7 @@
         "@vianova/size-panel",
         "@vianova/skeleton",
         "@vianova/tabs",
+        "@vianova/tooltip",
         "@vianova/use-color-scheme",
         "@vianova/utils",
         "@vianova/visualization-picker"
