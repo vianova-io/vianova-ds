@@ -10,6 +10,7 @@ import {
   type InferredColumn,
   type ParsedCsv,
 } from "@/registry/vianova/lib/csv";
+import { OPERATOR_LOGOS } from "@/registry/vianova/lib/operator-logos";
 
 /**
  * The fake Lisbon datasets, and how to read one onto a map.
@@ -216,6 +217,7 @@ export const SAMPLE_COLUMN_DESCRIPTIONS: Record<string, string> = {
   fine_eur: "Amount charged",
   detected_at: "When the infringement was spotted",
   resolved_at: "When the infringement was closed",
+  photo: "Photograph of the parked vehicle, where the case has one",
   location: "Where the record happened",
   event_id: "Unique identifier for the event",
   event_type: "What changed about the vehicle",
@@ -267,6 +269,7 @@ export const SAMPLE_COLUMN_LABELS: Record<string, string> = {
   event_type: "Event",
   battery_pct: "Battery",
   event_time: "Event time",
+  last_event_time: "Last seen",
   state: "State",
   zone_type: "Zone type",
   max_vehicles: "Capacity",
@@ -280,6 +283,9 @@ export const SAMPLE_COLUMN_LABELS: Record<string, string> = {
   vehicle_cap: "Vehicle cap",
   valid_from: "Valid from",
   valid_to: "Valid to",
+  trip_id: "Trip id",
+  event_id: "Event id",
+  infringement_id: "Infringement id",
 };
 
 /** Falls back to the raw column name, which is still better than nothing. */
@@ -403,18 +409,30 @@ function* geometryRows(sample: ParsedSample, keep?: RowPredicate) {
   }
 }
 
-/** Points for a layer coloured by `column`, capped at MAX_MAP_POINTS. */
+/**
+ * Points for a layer coloured by `column`, capped at MAX_MAP_POINTS.
+ *
+ * Each point carries the row it came from, by reference -- no copy, and
+ * nothing is serialised by holding it. A caller that wants to inspect a click
+ * needs the row and cannot zip the two lists by index afterwards: this skips a
+ * row whose geometry cell is blank or unreadable, so the lists fall out of
+ * step at the first bad cell and every value after it lands on the wrong mark.
+ */
 export function pointsBy(
   sample: ParsedSample,
   column: string | undefined,
   keep?: RowPredicate,
 ) {
   const at = column ? sample.header.indexOf(column) : -1;
-  const points: { position: [number, number]; category: string }[] = [];
+  const points: {
+    position: [number, number];
+    category: string;
+    row: string[];
+  }[] = [];
   for (const { row, cell } of geometryRows(sample, keep)) {
     const position = firstPosition(cell);
     if (!position) continue;
-    points.push({ position, category: at >= 0 ? (row[at] ?? "") : "" });
+    points.push({ position, category: at >= 0 ? (row[at] ?? "") : "", row });
     if (points.length >= MAX_MAP_POINTS) break;
   }
   return points;
@@ -469,14 +487,21 @@ export function numbersIn(sample: ParsedSample, column: string): number[] {
  * Anything saved in the picker still wins -- see `resolveStyles`. This is a
  * default, not a lock.
  *
- * ## The marks are stand-ins
+ * ## Four carry their own artwork, one does not
  *
- * Generic glyphs, following `examples/legend-categorical-logos.tsx`: this
- * repository is public, and it does not carry anyone's trademark. Each one is
- * the shape the name suggests -- a bolt, a citrus wedge, a dot -- so a row of
- * them is still read as five different operators at 16px, which is the job.
- * Replacing them with the operators' own artwork is a change to MARKS below
- * and nothing else: every surface reads through `operatorStyles`.
+ * Bolt, Dott, Lime and Voi use their real logos, inlined in
+ * `lib/operator-logos.ts`. They come with their own backgrounds, so they are
+ * `logoKind: "solid"`: the logo fills the disc and the palette colour stays
+ * where it is needed, on the map dot.
+ *
+ * Gira keeps a drawn mark, because the Figma library has no artwork for it. A
+ * glyph on a palette disc beside four logo tiles is a visible difference, and
+ * the honest one -- an approximation of somebody's logo is worse than a
+ * stand-in that is plainly a stand-in. MARKS below still holds the drawn
+ * shapes for all five, so dropping a logo falls back rather than breaking.
+ *
+ * Note that this repository is public and these are real trademarks, carried
+ * as sample data for a design system's own demos.
  *
  * ## Why not the brands' own colours
  *
@@ -575,6 +600,11 @@ export const OPERATOR_STYLES: Record<Operator, CategoryStyle> =
   Object.fromEntries(
     OPERATORS.map((operator) => {
       const color = DISC[operator];
+      const logo = OPERATOR_LOGOS[operator];
+      // A solid logo covers the disc, so there is no logo-against-badge
+      // contrast to describe and `adviseLogo` says so without reading
+      // `logoLuminance`. Setting it would be a number nothing consults.
+      if (logo) return [operator, { color, logo, logoKind: "solid" as const }];
       const ink = inkFor(color);
       return [
         operator,

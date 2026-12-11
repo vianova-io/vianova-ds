@@ -46,7 +46,15 @@ export function CategoryBadge({
       // The ring is worked out from the badge's own size. A percentage padding
       // would not do: it is a share of the PARENT's width, so the same badge is
       // fine in a narrow box and swallowed whole by a wide row.
-      style={{ width: size, height: size, padding: Math.max(1.5, size * 0.08), ...style }}
+      //
+      // Rounded to a whole pixel, which is the difference between a ring and a
+      // lopsided one. A fractional padding puts the inner circle on a half
+      // pixel, and the browser settles it by giving the top and left the
+      // rounded-up share: at 44px the old 3.52 drew 4px above and 3px below, at
+      // 18px and 20px 2px against 1px, at every device pixel ratio. The 8% is
+      // unchanged -- 16 and 18 take 1px, 20 through 24 take 2px, 32 takes 3px,
+      // 44 takes 4px -- it just lands where a pixel starts.
+      style={{ width: size, height: size, padding: Math.max(1, Math.round(size * 0.08)), ...style }}
       {...props}
     >
       <span
