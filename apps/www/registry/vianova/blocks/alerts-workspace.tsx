@@ -4187,7 +4187,17 @@ function AlertList({
                               onClick={() => setLogging(alert.id)}
                               data-slot="alert-sent-log"
                               aria-label={`Sent log for ${alert.name}`}
-                              className="text-muted-foreground hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 truncate rounded underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+                              /* `scroll-mr-36` is for the NEXT control, not
+                                 this one. Tab scrolls this button only just
+                                 into view, which parks the row with the
+                                 switch 129px further right sitting flush on
+                                 the scroll edge -- and a control that is
+                                 already fully visible is never scrolled
+                                 again, so the switch's own `scroll-m-1` is
+                                 never consulted and its ring is cut. Asking
+                                 for the rest of the row here is what keeps
+                                 the pair of them off the edge. */
+                              className="text-muted-foreground hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 scroll-mr-36 truncate rounded underline decoration-dotted underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <RelativeTime
                                 iso={alert.lastSentAt}
