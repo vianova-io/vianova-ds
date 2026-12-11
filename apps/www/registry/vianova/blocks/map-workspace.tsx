@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Minimize2,
   MoreVertical,
-  PanelRightClose,
   Plus,
   Search,
   Map as MapIcon,
@@ -1030,8 +1029,8 @@ function pickCopy(pick: Pick, standing: Standing | null) {
 }
 
 /**
- * The picture at the head of a picked row: what the row carries, or the
- * panorama of where it was left.
+ * The picture at the head of a pick: what it carries, or the panorama of
+ * where it is.
  *
  * **The row's own photograph leads wherever there is one.** A photograph
  * attached to an infringement is evidence of THIS device in THIS state;
@@ -1048,10 +1047,19 @@ function PickImage({
   at,
   photos,
   label,
+  caveat,
 }: {
   at: [number, number];
   photos: string[];
   label: string;
+  /**
+   * What the panorama is not, in the caller's own terms. A dot is a device
+   * and the warning is that the picture is of the corner instead; a road is a
+   * stretch and the warning is that the picture is of one point on it. One
+   * sentence cannot be both, and the wrong one is worse than none -- it tells
+   * a reader to discount the picture for a reason that does not apply.
+   */
+  caveat: string;
 }) {
   const [source, setSource] = React.useState<"photo" | "street">(
     photos.length ? "photo" : "street",
@@ -1150,9 +1158,7 @@ function PickImage({
           checking the date -- happens in Google Maps. */}
       {!showPhoto ? (
         <div className="absolute inset-x-0 bottom-0 bg-black/65 px-3 py-2 backdrop-blur-sm">
-          <p className="text-[10.5px] leading-tight text-white/90">
-            The image shows the place, not the vehicle.
-          </p>
+          <p className="text-[10.5px] leading-tight text-white/90">{caveat}</p>
           <a
             href={panoHref(at)}
             target="_blank"
@@ -1192,12 +1198,31 @@ function ContextPanelBody({
 
   return (
     <FloatingPanelBody>
-        {/* A picture only for a row, which is a thing standing somewhere. A
-            segment is a stretch of road and a cell is 250 metres of city:
-            neither has a device to photograph, and a panorama of one end of a
-            road would be read as a fact about the whole of it. */}
-        {row ? (
-          <PickImage at={pick.at} photos={row.photos} label={name} />
+        {/*
+          A picture for a dot and for a road, and none for a cell.
+
+          A dot is a device standing somewhere and a road is somewhere, so
+          both have a place worth looking at -- what the volume on this road
+          is actually made of is a question the numbers cannot answer and a
+          panorama often can: a tram platform, a school gate, four lanes where
+          the map drew one line. A cell is 300 metres of city picked by a grid
+          nobody drew, and a panorama of its centre would be read as a fact
+          about the whole of it.
+
+          Only the dot can have a photograph. A road is not reported by
+          anyone, so its frame is the panorama or nothing.
+        */}
+        {row || segment ? (
+          <PickImage
+            at={pick.at}
+            photos={row?.photos ?? []}
+            label={name}
+            caveat={
+              row
+                ? "The image shows the place, not the vehicle."
+                : "The image shows one spot on this road, not the whole of it."
+            }
+          />
         ) : null}
         <div className="space-y-3 p-3">
           {/*
@@ -4110,28 +4135,12 @@ export function MapWorkspace({
                     </Button>
                   </IconHint>
                 )}
-                {/* Wired while a tooltip was being put on it: it had no
-                    onClick, so it was a button that named a panel's own
-                    collapse and then refused to collapse it. Shuts the panel
-                    at whichever tier is in force -- `pane` below lg, where the
-                    two panels share one tray, and `deskPanels` above it.
-
-                    PanelRightClose, not the diagonal arrows it used to carry:
-                    those read as a size control, and now that the dock has
-                    one they would be two different jobs drawn with one icon. */}
-                <IconHint label="Collapse widgets">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Collapse widgets"
-                    onClick={() => {
-                      setPane((open) => (open === "widgets" ? null : open));
-                      setDeskPanels((open) => ({ ...open, widgets: false }));
-                    }}
-                  >
-                    <PanelRightClose />
-                  </Button>
-                </IconHint>
+                {/* No collapse in here. The Widgets button in the bar opens
+                    and shuts this panel at both tiers, and it is lit while the
+                    panel is up -- so a second control for the same state was a
+                    way to turn a disclosure off from somewhere the disclosure
+                    cannot see. The data panel never had one, and the two
+                    headers now agree. */}
                 {/* STILL DEAD, and named anyway. Adding a widget is a dialog
                     this block does not have, so there is nothing honest to
                     wire; a name at least makes the dead end findable rather
