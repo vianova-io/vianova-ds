@@ -1660,7 +1660,6 @@ export function MapWorkspace({
   dataUrl = DEFAULT_DATA_URL,
   topBar = "shipped",
   sizeControl = "shipped",
-  contextPanel = "shipped",
 }: {
   className?: string;
   /**
@@ -1701,38 +1700,6 @@ export function MapWorkspace({
    * the other goes and so does this prop.
    */
   sizeControl?: "shipped" | "panel";
-  /**
-   * Whether clicking the map says anything about what you clicked.
-   *
-   * "shipped" is production: a click on a road does nothing at all, which is
-   * the gap this prop exists to close. "tabs" is the chosen answer -- the
-   * pick arrives as a second TAB in the Widgets panel, which the dock turns
-   * to.
-   *
-   * No third surface, which is the point. A column of its own was built first
-   * and thrown away: it had to COVER the dock, and then the Widgets button in
-   * the bar was lit for a panel nobody could see. Closing the dock instead was
-   * worse -- the browser showed the button going dark on its own, the charts
-   * drawing UNDERNEATH the column with their bars bleeding out below it, and
-   * a dismissal that left neither on screen. The rule came from the control
-   * workspace, where one column replacing another is right; but there the
-   * sheet opens from a card and no control in the chrome advertises its
-   * state. Here a lit disclosure does, so "quietly close it" becomes "quietly
-   * flip a control the reader never touched".
-   *
-   * As tabs, the bar's toggle simply means "the right dock". It stays lit
-   * throughout, nothing covers anything, and the only new chrome is a tab row
-   * that is there exactly while a selection is. The cost is that a transient
-   * thing -- one clicked road -- is filed beside a standing one.
-   *
-   * The word "shipped" is `topBar`'s and `sizeControl`'s above, on purpose: a
-   * reader who has met one knows which side of the others is production.
-   *
-   * TEMPORARY, for the same reason the other two are. A panel has to be
-   * clickable before it can be chosen, and now that it is chosen this prop
-   * goes when the behaviour lands in production.
-   */
-  contextPanel?: "shipped" | "tabs";
 }) {
   /**
    * Named for what the map opens with, not for the flows.
@@ -2867,7 +2834,7 @@ export function MapWorkspace({
   feedTargetsRef.current = feedTargets;
 
   React.useEffect(() => {
-    if (!map || contextPanel === "shipped") return;
+    if (!map) return;
 
     const pickAt = (point: { x: number; y: number }): Pick | "cluster" | null => {
       // Whatever is actually drawn, not what `viz` says: syncLayer tears every
@@ -2994,7 +2961,7 @@ export function MapWorkspace({
       map.off("mousemove", onMove);
       map.getCanvas().style.cursor = "";
     };
-  }, [map, contextPanel]);
+  }, [map]);
 
   /**
    * A pick does not survive a change to what is drawn.
@@ -3024,9 +2991,26 @@ export function MapWorkspace({
    * change, and it is honest: the panel it lights is the panel the pick is
    * in. Nothing is closed, nothing is covered, and the Widgets disclosure goes
    * on meaning what it means.
+   *
+   * **No third surface, and that is the decision, not an accident.** A column
+   * of its own was built first and thrown away. Two 340px columns need 712px
+   * of a 728px canvas at the narrowest lg, so the pick's column had to do
+   * something to the dock, and both answers were wrong in the browser. Closing
+   * the dock sent its button dark though nobody pressed it, and pressing it
+   * again drew the charts UNDERNEATH the new column with their bars bleeding
+   * out below; covering the dock left the button lit for a panel you could not
+   * see.
+   *
+   * The rule that says one column replaces another comes from the control
+   * workspace, where it is right -- but there the sheet opens from a card and
+   * no chrome advertises its state. Here a lit disclosure does, so "quietly
+   * close it" becomes "quietly flip a control the reader never touched". A
+   * click may OPEN the dock. It may never close or cover it.
+   *
+   * The cost of tabs, paid knowingly: a transient thing -- one clicked road --
+   * is filed beside a standing one.
    */
   React.useEffect(() => {
-    if (contextPanel !== "tabs") return;
     if (!pick) {
       setDockTab("widgets");
       return;
@@ -3034,7 +3018,7 @@ export function MapWorkspace({
     setDockTab("pick");
     setDeskPanels((open) => (open.widgets ? open : { ...open, widgets: true }));
     setPane("widgets");
-  }, [pick, contextPanel]);
+  }, [pick]);
 
   /**
    * Where the pick's volume sits among the things drawn beside it.
