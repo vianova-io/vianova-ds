@@ -1562,8 +1562,17 @@ const clampDock = (width: number, max: number) =>
  *
  * A separator rather than a button, and keyboard-operable: the arrows move it
  * a step at a time and Home puts it back, so the width is not a thing only a
- * mouse can reach. Drawn at rest and lit on hover or focus -- a handle nobody
- * can see is a handle nobody finds.
+ * mouse can reach.
+ *
+ * NOTHING IS DRAWN. An earlier build painted a hairline at rest and lit it on
+ * hover, on the usual argument that a handle nobody can see is a handle nobody
+ * finds. In the panel it read as a border the dock did not otherwise have --
+ * a second edge beside the one the background already makes, and the eye
+ * takes it for a divider rather than a grip. So the cursor is the whole
+ * affordance, which is what every window edge and every split pane on this
+ * machine does: an 8px strip that turns the pointer to col-resize. Keyboard
+ * focus still shows a mark, because a focus ring is the one case where there
+ * is no cursor to carry the message.
  *
  * Only from lg up. Below that the panel is a tray the full width of the
  * block, dragged by its own grabber in the other axis, and there is no width
@@ -1630,25 +1639,24 @@ function DockResizeHandle({
         handle.addEventListener("pointerup", done);
         handle.addEventListener("pointercancel", done);
       }}
-      /* The focus ring is drawn INSIDE the strip, which is what the negative
-         offset is for, and it is the only place it can go. This handle is
-         pinned to `inset-y-0 left-0` of a FloatingPanel, and that panel is
-         `overflow-hidden` so its rounded corners clip -- so anything painted
-         outside this box is cut on three sides at once. It was: the browser's
-         own 1px outline, which nothing here had replaced, and the focus-ring
-         crawl read it as clipped top, bottom and left.
-         Neither side of that can give. Moving the handle inboard would stop it
-         being the edge you reach for, and the panel needs to clip.
-         A `ring` is no use either -- Tailwind draws one as a box-shadow, which
-         is always outside. An outline with a negative offset is the one focus
-         indicator that lands within the border box, so `overflow-hidden` has
-         nothing to cut. 2px of it, in the ring colour, reads as the grab bar
-         lighting up. */
-      className="group absolute inset-y-0 left-0 z-10 hidden w-2 touch-none cursor-col-resize focus-visible:outline-2 focus-visible:outline-ring focus-visible:[outline-offset:-3px] lg:block pointer-coarse:w-4"
+      /* `outline-none` plus the child mark below, rather than an outline or a
+         ring, and the reason is worth keeping: this handle is pinned to
+         `inset-y-0 left-0` of a FloatingPanel that is `overflow-hidden` so its
+         rounded corners clip. Anything painted OUTSIDE this box is cut on
+         three sides at once -- which is exactly what the browser's own 1px
+         outline did, and it read as clipped top, bottom and left. Neither side
+         of that can give: moving the handle inboard would stop it being the
+         edge you reach for, and the panel needs to clip. A Tailwind `ring` is
+         no use either, being a box-shadow and so always outside. The span
+         below sits inside the border box, so there is nothing left to cut. */
+      className="group absolute inset-y-0 left-0 z-10 hidden w-2 touch-none cursor-col-resize outline-none lg:block pointer-coarse:w-4"
     >
+      {/* Focus only. The pointer has the cursor; a keyboard has nothing else
+          to go on, and an arrow key that moves an edge you cannot find is a
+          control that is not there. */}
       <span
         aria-hidden
-        className="bg-border group-hover:bg-primary group-focus-visible:bg-primary absolute inset-y-4 left-1/2 w-0.5 -translate-x-1/2 rounded-full opacity-60 transition-colors group-hover:opacity-100"
+        className="bg-primary absolute inset-y-4 left-1/2 w-0.5 -translate-x-1/2 rounded-full opacity-0 transition-opacity group-focus-visible:opacity-100"
       />
     </div>
   );
