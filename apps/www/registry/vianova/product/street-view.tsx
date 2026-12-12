@@ -40,11 +40,25 @@ const MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ?? "";
  *
  * The flag lives here rather than in the environment so that switching it off
  * is one visible line in a diff, and so nobody has to be told which variable
- * to unset. As of 2026-12-08 the `vianova-maps` key is readable but the Maps
- * Embed API is not enabled on it, so every real embed comes back as Google's
- * own red panel -- which tells you nothing about whether the layout works,
- * and is worse to look at than no view at all. Flip this to `false` once one
- * frame shows a panorama.
+ * to unset. A real embed against the current key comes back as Google's own
+ * red panel, which tells you nothing about whether the layout works and is
+ * worse to look at than no view at all. Flip this to `false` once one frame
+ * shows a panorama.
+ *
+ * Checked again on 2026-12-12, and it is TWO switches on the Google Cloud
+ * project behind the `vianova-maps` key, not one:
+ *
+ *   1. Billing is not enabled on the project. Geocoding, which IS enabled,
+ *      answers "You must enable Billing on the Google Cloud Project" -- so
+ *      the key is live and the project is real, it just has no billing
+ *      account attached. The Maps Embed API is the free, unmetered SKU, so
+ *      attaching one does not put this frame on the bill; Google requires
+ *      the account regardless.
+ *   2. The Maps Embed API itself is not activated: "This API is not
+ *      activated on your API project." The Street View Static API is off
+ *      too, in case a future frame wants a still rather than an iframe.
+ *
+ * Neither is a code change, and neither can be done from this repo.
  */
 const FAKE_STREET_VIEW = true;
 
