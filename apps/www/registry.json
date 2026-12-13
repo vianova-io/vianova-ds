@@ -660,6 +660,20 @@
       "dependencies": []
     },
     {
+      "name": "use-viewport",
+      "type": "registry:hook",
+      "title": "Use Viewport",
+      "description": "Use Viewport hook.",
+      "files": [
+        {
+          "path": "registry/vianova/hooks/use-viewport.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-viewport.ts"
+        }
+      ],
+      "dependencies": []
+    },
+    {
       "name": "alerts-workspace",
       "type": "registry:block",
       "title": "Alerts workspace",
@@ -4404,10 +4418,18 @@
         "Patterns"
       ],
       "dependencies": [
-        "@base-ui/react"
+        "@base-ui/react",
+        "lucide-react"
       ],
       "registryDependencies": [
+        "@vianova/avatar",
+        "@vianova/button",
+        "@vianova/dropdown-menu",
+        "@vianova/popover",
+        "@vianova/separator",
+        "@vianova/toggle-group",
         "@vianova/tooltip",
+        "@vianova/use-viewport",
         "@vianova/utils"
       ],
       "files": [

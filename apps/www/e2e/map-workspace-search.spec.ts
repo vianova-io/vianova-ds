@@ -87,19 +87,39 @@ test.describe("the street search", () => {
     await expect(block(page).getByRole("listbox")).toHaveCount(0);
 
     await expect
-      .poll(async () => {
-        const now = await mapCentre(page);
-        return Math.hypot(now[0] - centreBefore[0], now[1] - centreBefore[1]);
-      }, {
-        message: "the camera never left the opening view",
-        timeout: 10_000,
-      })
+      .poll(
+        async () => {
+          const now = await mapCentre(page);
+          return Math.hypot(now[0] - centreBefore[0], now[1] - centreBefore[1]);
+        },
+        {
+          message: "the camera never left the opening view",
+          timeout: 10_000,
+        },
+      )
       .toBeGreaterThan(1);
 
-    // Zurich, give or take the framing: 8.5E, 47.4N.
-    const [lng, lat] = await mapCentre(page);
-    expect(Math.abs(lng - 8.5)).toBeLessThan(1);
-    expect(Math.abs(lat - 47.4)).toBeLessThan(1);
+    /*
+     * Zurich, give or take the framing: 8.5E, 47.4N -- polled, because the
+     * poll above answers a different question. It asks whether the camera has
+     * left Lisbon, and that is true the moment the flight begins; a read taken
+     * straight after it catches the camera wherever that frame put it, which
+     * on half the runs here was somewhere over France. Arriving is the thing
+     * being tested, so wait for arrival.
+     */
+    await expect
+      .poll(
+        async () => {
+          const [lng, lat] = await mapCentre(page);
+          return Math.max(Math.abs(lng - 8.5), Math.abs(lat - 47.4));
+        },
+        {
+          message: "the camera never arrived over Zurich",
+          timeout: 10_000,
+        },
+      )
+      .toBeLessThan(1);
+
     expect(page.url()).toBe(before);
   });
 
@@ -133,7 +153,11 @@ async function mapCentre(page: Page): Promise<[number, number]> {
     const isMap = (o: any) =>
       o && typeof o.getCenter === "function" && typeof o.flyTo === "function";
     for (let hop = 0; fiber && hop < 60; hop += 1) {
-      for (let s = fiber.memoizedState, i = 0; s && i < 80; s = s.next, i += 1) {
+      for (
+        let s = fiber.memoizedState, i = 0;
+        s && i < 80;
+        s = s.next, i += 1
+      ) {
         const v = s.memoizedState;
         if (isMap(v)) return [v.getCenter().lng, v.getCenter().lat];
         if (v && isMap(v.current))

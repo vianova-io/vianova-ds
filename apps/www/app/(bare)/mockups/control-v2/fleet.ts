@@ -13,7 +13,10 @@
  */
 
 import type { CategoryStyle } from "@/registry/vianova/lib/category-style";
-import { OPERATORS, OPERATOR_STYLES } from "@/registry/vianova/lib/sample-datasets";
+import {
+  OPERATORS,
+  OPERATOR_STYLES,
+} from "@/registry/vianova/lib/sample-datasets";
 
 import { CENTER, REGULATION_SEEDS, SPREAD, ringOf } from "../_city/bordeaux";
 
@@ -29,10 +32,39 @@ export const PROVIDERS = [...OPERATORS, "Yego"] as const;
 
 export type Provider = (typeof PROVIDERS)[number];
 
-/** The shipped badges, and a palette colour for the one that has none. */
+/**
+ * Yego's mark, drawn the way the shipped five are drawn.
+ *
+ * `markUrl` and its glyph table are private to the registry and keyed by the
+ * five operators it knows, so this one is built here instead. Same shape of
+ * thing: a geometric glyph on a disc, never anybody's trademark -- this repo
+ * is public, and a badge that is recognisably an operator's real logo is the
+ * one thing a sample dataset must not ship.
+ *
+ * The ink is the near-black, not white. By the registry's own rule the glyph
+ * needs 4.5:1 against its disc, and white on #0f91b2 is 3.7 -- a mark that
+ * passes 3:1 arithmetic and still vanishes at the 11px it gets inside an 18px
+ * badge. The near-black reads 4.9.
+ */
+const YEGO_INK = "#111827";
+
+const YEGO_MARK =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" ' +
+      'viewBox="0 0 64 64">' +
+      `<path d="M12 42h9v16h-9z M27.5 29h9v29h-9z M43 16h9v42h-9z" fill="${YEGO_INK}"/>` +
+      "</svg>",
+  );
+
+/** The shipped badges, and one built here for the operator that has none. */
 export const PROVIDER_STYLES: Record<string, CategoryStyle> = {
   ...OPERATOR_STYLES,
-  Yego: { color: "#0f91b2" },
+  Yego: {
+    color: "#0f91b2",
+    logo: YEGO_MARK,
+    logoKind: "transparent",
+  },
 };
 
 /** Now, for every "3 minutes ago" on the screen. A Monday afternoon. */
@@ -62,7 +94,7 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
  */
 export const STATUS_BUCKET = {
   Available: "available",
-  "Reserved": "reserved",
+  Reserved: "reserved",
   "On a trip": "reserved",
   "Low battery": "unavailable",
   "In maintenance": "unavailable",
@@ -121,7 +153,12 @@ export type DeviceEvent = (typeof EVENTS)[number];
 
 /** Which events a status can plausibly have come from. */
 const EVENTS_FOR: Record<DeviceStatus, DeviceEvent[]> = {
-  Available: ["user_drop_off", "trip_end", "rebalance_drop_off", "reservation_stop"],
+  Available: [
+    "user_drop_off",
+    "trip_end",
+    "rebalance_drop_off",
+    "reservation_stop",
+  ],
   Reserved: ["reservation_start"],
   "On a trip": ["trip_start"],
   "Low battery": ["battery_low", "trip_end"],
@@ -159,10 +196,7 @@ function seeded(seed: number): () => number {
 }
 
 /** One draw from a weighted table. */
-function pick<T extends string>(
-  roll: number,
-  weights: Record<T, number>,
-): T {
+function pick<T extends string>(roll: number, weights: Record<T, number>): T {
   const keys = Object.keys(weights) as T[];
   const total = keys.reduce((sum, key) => sum + weights[key], 0);
   let at = roll * total;
@@ -239,7 +273,9 @@ export const bucketOf = (device: Device): Availability =>
   STATUS_BUCKET[device.status];
 
 /** How many devices sit in each bucket, counted once. */
-export function tally(devices: readonly Device[]): Record<Availability, number> {
+export function tally(
+  devices: readonly Device[],
+): Record<Availability, number> {
   const counts: Record<Availability, number> = {
     available: 0,
     reserved: 0,
@@ -261,6 +297,37 @@ export function availabilityOf(devices: readonly Device[]): number {
   if (devices.length === 0) return 0;
   const counts = tally(devices);
   return ((devices.length - counts.unavailable) / devices.length) * 100;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/**
+ * When something happened, as the product's own Last event column writes it.
+ *
+ * Built from UTC parts rather than `toLocaleString`, because the server and
+ * the browser do not agree on a locale or a time zone and React would call
+ * the difference a hydration error -- correctly: the same row would say two
+ * different times depending on who rendered it.
+ */
+export function eventStamp(minutes: number): string {
+  const at = new Date(NOW.getTime() - minutes * 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]}, ${pad(
+    at.getUTCHours(),
+  )}:${pad(at.getUTCMinutes())}`;
 }
 
 /** How long ago, in the one or two words a table cell has room for. */
@@ -323,3 +390,193 @@ export function breachOf(device: Device): string | null {
 export const BREACHING: Device[] = DEVICES.filter(
   (device) => breachOf(device) !== null,
 );
+
+/* -------------------------------------------------------------------------- */
+/* Battery                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Charge, drawn on a stream of its own.
+ *
+ * A second generator rather than another `rand()` inside `build`: the main
+ * stream's order is what fixes every plate and every position, so adding a
+ * draw to it would reshuffle the whole city and make yesterday's screenshot
+ * incomparable -- which is the one thing the fixed seed exists to prevent.
+ */
+export const BATTERY: Record<string, number> = (() => {
+  const rand = seeded(0x5ec0d);
+  const out: Record<string, number> = {};
+  for (const device of DEVICES) {
+    out[device.plate] =
+      device.status === "Low battery"
+        ? 3 + Math.floor(rand() * 12)
+        : /* Skewed high: a fleet that is mostly charged is what a working
+             one looks like, and the interesting rows are the few that are
+             not. */
+          Math.min(100, 22 + Math.floor(rand() ** 0.55 * 79));
+  }
+  return out;
+})();
+
+export const batteryOf = (device: Device): number => BATTERY[device.plate] ?? 0;
+
+/* -------------------------------------------------------------------------- */
+/* Reported devices                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A report is a case, not a flag on a device.
+ *
+ * The product's Control screen keeps them in a list of their own -- case
+ * number, who raised it, how long it has been open, how it ended -- beside
+ * the vehicles rather than inside them, because a case outlives the state the
+ * vehicle was in when it was raised. A device can carry several over time and
+ * at most one of them is open.
+ */
+export const REPORT_STATUSES = ["Open report", "Resolved", "Rejected"] as const;
+
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+const REPORT_STATUS_WEIGHT: Record<ReportStatus, number> = {
+  "Open report": 34,
+  Resolved: 56,
+  Rejected: 10,
+};
+
+/** What was wrong with it, in the words the reporting form offers. */
+export const REPORT_REASONS = [
+  "Fallen over",
+  "Bad parking",
+  "Obstruction of traffic",
+  "Blocking a ramp",
+  "Abandoned",
+  "Vandalism",
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+const REASON_WEIGHT: Record<ReportReason, number> = {
+  "Fallen over": 300,
+  "Bad parking": 260,
+  "Obstruction of traffic": 170,
+  "Blocking a ramp": 120,
+  Abandoned: 90,
+  Vandalism: 60,
+};
+
+/** Who raised it. The city hears about a device three ways. */
+export const REPORT_ORIGINS = [
+  "Citizen app",
+  "City agent",
+  "Operator",
+] as const;
+
+export type ReportOrigin = (typeof REPORT_ORIGINS)[number];
+
+const ORIGIN_WEIGHT: Record<ReportOrigin, number> = {
+  "Citizen app": 640,
+  "City agent": 280,
+  Operator: 80,
+};
+
+/** How a closed case ended. Rejected cases end one way only. */
+export const REPORT_OUTCOMES = [
+  "Moved by the operator",
+  "Removed by the city",
+  "Nothing found on site",
+  "Not an infringement",
+] as const;
+
+export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
+
+const OUTCOME_WEIGHT: Record<ReportOutcome, number> = {
+  "Moved by the operator": 620,
+  "Removed by the city": 250,
+  "Nothing found on site": 130,
+  "Not an infringement": 0,
+};
+
+export type Report = {
+  /** The case number, which is what the city and the operator both quote. */
+  id: string;
+  plate: string;
+  provider: string;
+  type: DeviceType;
+  status: ReportStatus;
+  reason: ReportReason;
+  origin: ReportOrigin;
+  /** Minutes since it was raised. */
+  since: number;
+  /** Minutes since it was closed, or null while it is still open. */
+  closed: number | null;
+  outcome: ReportOutcome | null;
+  position: [number, number];
+};
+
+/** How many cases the city has on its books, open and closed together. */
+export const REPORT_COUNT = 184;
+
+function raise(): Report[] {
+  const rand = seeded(0x2e0f17);
+  const out: Report[] = [];
+  const taken = new Set<string>();
+  let n = 0;
+  while (out.length < REPORT_COUNT) {
+    const device = DEVICES[Math.floor(rand() * DEVICES.length)]!;
+    /* One case per device. Several over a device's life is true of the
+       product and says nothing extra on a screen that shows one day. */
+    if (taken.has(device.plate)) continue;
+    taken.add(device.plate);
+    const status = pick(rand(), REPORT_STATUS_WEIGHT);
+    const open = status === "Open report";
+    const since = Math.round(10 + rand() ** 1.8 * 7000);
+    out.push({
+      id: `C-${(4100 + n++).toString()}`,
+      plate: device.plate,
+      provider: device.provider,
+      type: device.type,
+      status,
+      reason: pick(rand(), REASON_WEIGHT),
+      origin: pick(rand(), ORIGIN_WEIGHT),
+      since,
+      /* A closed case was closed somewhere between being raised and now,
+         leaning towards soon after: most are dealt with the same day. */
+      closed: open ? null : Math.round(rand() ** 2 * since * 0.9),
+      outcome: open
+        ? null
+        : status === "Rejected"
+          ? "Not an infringement"
+          : pick(rand(), OUTCOME_WEIGHT),
+      position: device.position,
+    });
+  }
+  return out;
+}
+
+export const REPORTS: Report[] = raise();
+
+/** The case on a device, by plate. One each, so a plain lookup. */
+export const REPORT_BY_PLATE: Record<string, Report> = Object.fromEntries(
+  REPORTS.map((report) => [report.plate, report]),
+);
+
+export const reportOf = (device: Device): Report | null =>
+  REPORT_BY_PLATE[device.plate] ?? null;
+
+/** The ones still waiting on somebody, which is what the headline counts. */
+export const OPEN_REPORTS: Report[] = REPORTS.filter(
+  (report) => report.status === "Open report",
+);
+
+/** How many cases sit in each status, counted once. */
+export function tallyReports(
+  reports: readonly Report[],
+): Record<ReportStatus, number> {
+  const counts: Record<ReportStatus, number> = {
+    "Open report": 0,
+    Resolved: 0,
+    Rejected: 0,
+  };
+  for (const report of reports) counts[report.status] += 1;
+  return counts;
+}
