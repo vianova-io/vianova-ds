@@ -726,13 +726,28 @@ export function SampleMapLayer({
     return resolved;
   }, [categories.shown, logoZoom, savedStyles, styleValues]);
 
-  const points = React.useMemo(
-    () =>
-      sample && sample.geometry === "point" && categorical
-        ? pointsBy(sample, colorField, keep)
-        : [],
-    [categorical, colorField, keep, sample],
-  );
+  /**
+   * The dots, each carrying its own row so a click can be read back.
+   *
+   * The geometry column is dropped on the way: a trip's `route` is a WKT
+   * MULTILINESTRING running to kilobytes, and the map already holds the
+   * position it was read from. Blank cells are dropped too, so a panel built
+   * from these lists only the fields the row actually has.
+   */
+  const points = React.useMemo(() => {
+    if (!sample || sample.geometry !== "point" || !categorical) return [];
+    const { header, geometryAt } = sample;
+    return pointsBy(sample, colorField, keep).map(({ row, ...point }) => {
+      const properties: Record<string, string> = {};
+      for (let i = 0; i < header.length; i += 1) {
+        if (i === geometryAt) continue;
+        const name = header[i];
+        const value = row[i];
+        if (name && value?.trim()) properties[name] = value;
+      }
+      return { ...point, properties };
+    });
+  }, [categorical, colorField, keep, sample]);
 
   const shapes = React.useMemo(
     () =>

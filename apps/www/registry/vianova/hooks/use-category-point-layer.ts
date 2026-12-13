@@ -16,6 +16,16 @@ export type CategoryPoint = {
   /** [longitude, latitude] */
   position: [number, number];
   category: string;
+  /**
+   * Carried onto the map feature beside `category`, for a caller that reads a
+   * click back with `queryRenderedFeatures`.
+   *
+   * Opt-in, and left out by every caller that only paints: everything here is
+   * serialised into the GeoJSON source and re-encoded by MapLibre's tiler for
+   * each of up to 20,000 points, so a column nobody will read -- a WKT
+   * geometry above all -- costs real memory for nothing.
+   */
+  properties?: Record<string, string>;
 };
 
 /**
@@ -126,7 +136,9 @@ export function useCategoryPointLayer({
           type: "FeatureCollection",
           features: points.map((p) => ({
             type: "Feature" as const,
-            properties: { category: p.category },
+            /* `category` last, so a carried column of that name cannot
+               silently take over the colouring. */
+            properties: { ...p.properties, category: p.category },
             geometry: { type: "Point" as const, coordinates: p.position },
           })),
         },
