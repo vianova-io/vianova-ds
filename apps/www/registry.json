@@ -632,6 +632,20 @@
       "dependencies": []
     },
     {
+      "name": "use-sticky-state",
+      "type": "registry:hook",
+      "title": "Use Sticky State",
+      "description": "Use Sticky State hook.",
+      "files": [
+        {
+          "path": "registry/vianova/hooks/use-sticky-state.ts",
+          "type": "registry:hook",
+          "target": "@hooks/use-sticky-state.ts"
+        }
+      ],
+      "dependencies": []
+    },
+    {
       "name": "alerts-workspace",
       "type": "registry:block",
       "title": "Alerts workspace",
@@ -752,9 +766,10 @@
         "@vianova/category-style",
         "@vianova/checkbox",
         "@vianova/css-color",
+        "@vianova/data-state",
         "@vianova/dialog",
         "@vianova/dropdown-menu",
-        "@vianova/empty",
+        "@vianova/facet-filter",
         "@vianova/field",
         "@vianova/input",
         "@vianova/map-canvas",
@@ -765,7 +780,6 @@
         "@vianova/sample-regulations",
         "@vianova/segmented-control",
         "@vianova/selection-bar",
-        "@vianova/skeleton",
         "@vianova/spinner",
         "@vianova/status-badge",
         "@vianova/table",
@@ -775,6 +789,7 @@
         "@vianova/toggle",
         "@vianova/tool-band",
         "@vianova/use-category-point-layer",
+        "@vianova/use-sticky-state",
         "@vianova/utils",
         "@vianova/zone-picker"
       ],
@@ -3046,6 +3061,35 @@
       }
     },
     {
+      "name": "column-head-filter",
+      "type": "registry:ui",
+      "title": "Column Head Filter",
+      "description": "Column Head Filter — a Vianova product component.",
+      "categories": [
+        "Product"
+      ],
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@vianova/dropdown-menu",
+        "@vianova/facet-filter",
+        "@vianova/table",
+        "@vianova/table-card",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/product/column-head-filter.tsx",
+          "type": "registry:ui",
+          "target": "@components/product/column-head-filter.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
       "name": "column-manager",
       "type": "registry:ui",
       "title": "Column Manager",
@@ -3089,6 +3133,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "@vianova/data-state",
         "@vianova/utils"
       ],
       "files": [
@@ -3255,6 +3300,35 @@
           "path": "registry/vianova/product/export-menu.tsx",
           "type": "registry:ui",
           "target": "@components/product/export-menu.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "facet-filter",
+      "type": "registry:ui",
+      "title": "Facet Filter",
+      "description": "Facet Filter — a Vianova product component.",
+      "categories": [
+        "Product"
+      ],
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@vianova/button",
+        "@vianova/dropdown-menu",
+        "@vianova/input",
+        "@vianova/menubar",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/product/facet-filter.tsx",
+          "type": "registry:ui",
+          "target": "@components/product/facet-filter.tsx"
         }
       ],
       "meta": {
@@ -4141,6 +4215,35 @@
           "path": "registry/vianova/patterns/copy-button.tsx",
           "type": "registry:ui",
           "target": "@components/patterns/copy-button.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "data-state",
+      "type": "registry:ui",
+      "title": "Data State",
+      "description": "Data State — primitives composed into one pattern.",
+      "categories": [
+        "Patterns"
+      ],
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@vianova/button",
+        "@vianova/empty",
+        "@vianova/skeleton",
+        "@vianova/table",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/patterns/data-state.tsx",
+          "type": "registry:ui",
+          "target": "@components/patterns/data-state.tsx"
         }
       ],
       "meta": {

@@ -145,11 +145,21 @@ function DropdownMenuSubContent({
   )
 }
 
+/**
+ * Stays open when ticked.
+ *
+ * A checkbox item is multi-tick by definition: nobody opens a menu of boxes to
+ * touch one. Closing on the first tick turns "keep only parking" out of eight
+ * types into eight open-and-click trips, which is what Gothenburg did twice in
+ * one day on the Control filters before this default existed. A caller that
+ * means a box to close the menu passes `closeOnClick` itself.
+ */
 function DropdownMenuCheckboxItem({
   className,
   children,
   checked,
   inset,
+  closeOnClick = false,
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
   inset?: boolean
@@ -158,6 +168,7 @@ function DropdownMenuCheckboxItem({
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
+      closeOnClick={closeOnClick}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className

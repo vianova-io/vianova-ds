@@ -189,6 +189,14 @@ export function TableSettings({
  * Held per list and per visit: this is how somebody wants to look right now,
  * not a saved preference. A host that wants it remembered keeps the three
  * values itself and passes them to `TableSettings` directly.
+ *
+ * The split is deliberate, and `useStickyState` is the other half of it:
+ * **filters persist, the view does not.** A reader who filtered to one
+ * operator and came back expects that filter still on — two cities asked for
+ * it — while one who hid a column for a minute does not expect the column
+ * gone tomorrow. Which columns are showing is also the kind of state that
+ * strands somebody: a column hidden last month and forgotten is a column they
+ * will swear the table never had.
  */
 export function useTableView(
   columns: ViewColumn[],

@@ -18,6 +18,11 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
+import {
+  DataEmpty,
+  TableSkeleton,
+  type DataStateReason,
+} from "@/registry/vianova/patterns/data-state";
 import { cn } from "@/registry/vianova/lib/utils";
 
 /**
@@ -78,6 +83,11 @@ export function DataGrid<TData extends RowData>({
   columnVisibility,
   onColumnVisibilityChange,
   onRowClick,
+  status = "ready",
+  onRetry,
+  onClearFilters,
+  filtered = false,
+  subject = "rows",
   emptyState,
   caption,
   className,
@@ -92,6 +102,37 @@ export function DataGrid<TData extends RowData>({
   columnVisibility?: Record<string, boolean>;
   onColumnVisibilityChange?: (next: Record<string, boolean>) => void;
   onRowClick?: (row: TData) => void;
+  /**
+   * Where the rows are in their journey.
+   *
+   * Default `"ready"`, which is the honest default for a grid handed a static
+   * array. A grid fed from a fetch must pass `"loading"` until the first
+   * response: with no way to say "loading", a grid rendered against `[]`
+   * showed an empty state for the length of the request, and the one it showed
+   * named the filters as the cause. Gothenburg reported exactly that
+   * ("'no data' for a second, then the rows appeared") and it was this
+   * default, not the product's code.
+   *
+   * Keep the last rows while refetching rather than returning to a skeleton --
+   * pass `"ready"` with the old `data`. A table that blinks back to grey on
+   * every poll is harder to read than one that updates in place.
+   */
+  status?: "ready" | "loading" | "error";
+  onRetry?: () => void;
+  /** Offered in the filtered-empty state. */
+  onClearFilters?: () => void;
+  /**
+   * Whether a filter or a search is narrowing `data` right now.
+   *
+   * The grid cannot know this: it is handed rows that are already filtered.
+   * So it has to be told, because "no rows match" and "there are none" are a
+   * different sentence and the wrong one sends a reader hunting for a filter
+   * that is not set.
+   */
+  filtered?: boolean;
+  /** The plural noun the grid holds, lower case: "reports", "vehicles". */
+  subject?: string;
+  /** Replaces the whole empty state, when the stock sentences will not do. */
   emptyState?: React.ReactNode;
   /** Names the grid for assistive tech. Strongly recommended. */
   caption?: string;
@@ -146,8 +187,12 @@ export function DataGrid<TData extends RowData>({
         className="relative overflow-auto"
         role="grid"
         aria-label={caption}
-        aria-rowcount={rows.length + 1}
+        // The header, plus either the rows or the one row the placeholder
+        // sits in. Counting 1 while a row is on screen is a lie a screen
+        // reader repeats out loud.
+        aria-rowcount={rows.length === 0 ? 2 : rows.length + 1}
         aria-colcount={leafColumns.length}
+        aria-busy={status === "loading" || undefined}
       >
         <div
           role="rowgroup"
@@ -206,8 +251,37 @@ export function DataGrid<TData extends RowData>({
         </div>
 
         {rows.length === 0 ? (
-          <div className="text-muted-foreground p-8 text-center text-sm">
-            {emptyState ?? "No rows match the current filter."}
+          // A row of its own, holding one cell across the width. `role="grid"`
+          // admits rows and rowgroups and nothing else, so a skeleton table or
+          // a bare div dropped in beside the header is a critical violation --
+          // and the reader of a screen reader is told "grid, 1 row" with no
+          // word about why it is empty. In a cell, the sentence is read.
+          <div role="row" aria-rowindex={2} className="grid grid-cols-1">
+            <div role="gridcell" aria-colindex={1}>
+              {status === "loading" ? (
+                <TableSkeleton
+                  rows={Math.max(1, Math.floor((height - rowHeight) / rowHeight))}
+                  columns={leafColumns.length || 4}
+                />
+              ) : (
+                emptyState ?? (
+                  <div className="p-4">
+                    <DataEmpty
+                      reason={
+                        (status === "error"
+                          ? "error"
+                          : filtered
+                            ? "filtered"
+                            : "none") satisfies DataStateReason
+                      }
+                      subject={subject}
+                      onRetry={onRetry}
+                      onClear={onClearFilters}
+                    />
+                  </div>
+                )
+              )}
+            </div>
           </div>
         ) : (
           <div

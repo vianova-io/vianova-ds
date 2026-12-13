@@ -125,8 +125,9 @@ it passes `role` (and `operator` for an operator scope) and sets
 ### From 1024px: map over table
 
 - Band: the title, a search (a case or a vehicle), *View as*.
-- Over the map, top left: the four layer switches and the four filters as
-  menus.
+- Over the map, top left: the four layer switches and the filters as menus, in
+  one `FacetFilterBar` with **Clear all** at its end. A menubar, so moving
+  from one filter to the next is one click and not two.
 - Under the map: **Vehicles / Infringements / Reported devices**, then
   *To handle / Closed / All* and **Export CSV**.
 - A tapped mark opens a card at the top right of the map. A report and the
@@ -231,7 +232,35 @@ Vehicles and Infringements tables.
 
 An operator cannot report.
 
-## 8. The list and the tables
+## 8. The filters
+
+Five, and they do not all reach the same distance. Each menu says which, under
+its own heading, because they wear the same button and the same count badge:
+
+| Filter | Narrows |
+|---|---|
+| Operator | every table and the map |
+| Vehicle type | every table and the map |
+| Status | reported devices |
+| Infringement | infringements |
+| Regulation type | the regulation areas on the map, and no table |
+
+- **Empty means all**, and the menu says so: an **All** row carries the ticked
+  state when nothing else does, and the trigger reads *All* in words. So
+  keeping one value out of eight is one tick, not seven unticks. A ninth
+  regulation type arriving in the feed shows up rather than hiding behind a box
+  nobody ticked.
+- A checkbox menu **stays open** while it is ticked.
+- **Infringement** is the rule a vehicle broke as the infringements stream
+  names it -- "Sidewalk parking", "Blocking access", "Fallen vehicle" -- and is
+  not a regulation type. The two vocabularies only partly overlap, and the tab
+  needs its own filter rather than borrowing one that cannot match. Its values
+  come from the rows, so nothing in the UI decides what is in that list.
+- The filters **survive the visit**, kept per scope. The layers, the search and
+  the chosen table do not: those are where you are in a piece of work, not how
+  you work.
+
+## 9. The list and the tables
 
 - **To handle** (the default) is every open report: pending review first, then
   the oldest. **Closed** is newest first. **All** is both.
@@ -243,7 +272,7 @@ An operator cannot report.
   not for reading the fleet.
 - Export CSV saves what the current table lists.
 
-## 9. What this page keeps for Operator response times
+## 10. What this page keeps for Operator response times
 
 Priority 3 reads this page's data. Per report it needs `reportedAt`, the time
 of the `sent` event, the time of the first `seen` event, `closedAt`, `outcome`
@@ -251,7 +280,7 @@ and `rejectReason`, `origin`, and `place`. All are in §2. The band has a slot
 for the way in (`onOpenResponseTimes`), shown to the city's roles and never to
 an operator.
 
-## 10. Open questions
+## 11. Open questions
 
 | # | Question | Who |
 |---|---|---|
@@ -267,8 +296,9 @@ an operator.
 | 10 | Street View as a link out: enough for Munich, or do they expect the panorama inside VIP? It needs a Google key and is billed per load. `streetView` is the slot | Katell |
 | 11 | The e-mail's link: does it open this page on the case (`?case=MVV-182`), with the report open and therefore seen? | Jimmy, Florent |
 | 12 | Districts and sub-districts as a fifth layer, raised and left open on the call | Katell |
+| 13 | What is the real `infringement_type` vocabulary in prod, and does any of it map onto the four regulation types? The sample feed has five values and only two map. The UI builds the Infringement filter from the rows either way, so this is not blocking — it decides whether the two filters can ever be one | Jimmy, Florent |
 
-## 11. States the block already draws
+## 12. States the block already draws
 
 - **Loading** — skeleton rows in the list and the table; the map draws no
   reports until they are there.
@@ -277,14 +307,17 @@ an operator.
 - **Vehicles and infringements failed** — a notice over the map with Try
   again. The reports and the map still work.
 - **Empty, two kinds** — "Nothing to handle" and "No report matches" (with
-  *Clear filters and search*).
+  *Clear filters and search*). `DataEmpty` carries the shape and the `reason`;
+  the sentences stay this page's own. The pair is not a nicety: showing "no
+  match" where there is simply nothing sends a reader hunting for a filter that
+  is not set.
 - **No WebGL** — "The map could not be drawn on this device. The list still
   works."
 - **Location** — refused, or not found, each with what to do.
 - **Sending a report** — the button reads *Sending* with a spinner.
 - **A report that left the list** — "This report is no longer in your list."
 
-## 12. Out, on purpose
+## 13. Out, on purpose
 
 - Layer settings: colour, size, basemap, saved views. That is the Map page.
 - Fleet rules on the map.
