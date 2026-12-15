@@ -26,14 +26,14 @@ const distinct = (key: "operator" | "rule") => [
 ].sort();
 
 export default function ColumnHeadFilterDefault() {
-  const [operators, setOperators] = React.useState<string[]>([]);
-  const [rules, setRules] = React.useState<string[]>([]);
+  /* Seeded with every value: the filter's `value` is exactly what it shows,
+     so an empty list here would open on an empty table. */
+  const [operators, setOperators] = React.useState<string[]>(() => distinct("operator"));
+  const [rules, setRules] = React.useState<string[]>(() => distinct("rule"));
   const [sort, setSort] = React.useState<SortDirection | undefined>(undefined);
 
   const rows = ROWS.filter(
-    (r) =>
-      (operators.length === 0 || operators.includes(r.operator)) &&
-      (rules.length === 0 || rules.includes(r.rule)),
+    (r) => operators.includes(r.operator) && rules.includes(r.rule),
   );
 
   const counted = (key: "operator" | "rule") =>

@@ -49,7 +49,6 @@ import {
   GripHorizontal,
   LayoutDashboard,
   LayoutGrid,
-  Layers,
   LogOut,
   Map as MapIcon,
   Plus,
@@ -120,7 +119,6 @@ import {
 } from "@/registry/vianova/patterns/nav-rail";
 import { CopyButton } from "@/registry/vianova/patterns/copy-button";
 import { CategoryBadge } from "@/registry/vianova/product/category-badge";
-import { CategoryStylePicker } from "@/registry/vianova/product/category-style-picker";
 import { ColumnHeadFilter } from "@/registry/vianova/product/column-head-filter";
 import {
   FloatingPanel,
@@ -228,24 +226,6 @@ const MAP_MIN = 200;
 
 /** How many rows are drawn at once. The count line always says the truth. */
 const PAGE = 200;
-
-/**
- * Where the reader's colours are kept between visits.
- *
- * The browser, not the fleet data: a colour is how one person wants to read
- * the map, not a fact about Bolt. In the product this would hang off the
- * saved view, which is the same idea with a server behind it.
- */
-const PAINT_KEY = "vianova.control-v2.colours";
-
-/** Storage can be switched off or full -- a logo is a data URL and not small. */
-function keep(paint: Record<string, CategoryStyle>) {
-  try {
-    window.localStorage.setItem(PAINT_KEY, JSON.stringify(paint));
-  } catch {
-    /* The colours still hold for this visit, which is the part that matters. */
-  }
-}
 
 /**
  * Where the menu button goes, which is every Solution this city has.
@@ -525,17 +505,6 @@ const REASON_COLOR: Record<string, string> = {
   Vandalism: "#dd2824",
 };
 
-/** One line of the map's key, which is also the filter for that value. */
-type LegendRow = {
-  key: string;
-  label: string;
-  count: number;
-  /** Whether its dots are in view: false only when another row is soloed. */
-  on: boolean;
-  toggle: () => void;
-  mark: React.ReactNode;
-};
-
 /** Which rule type each regulation is, for the colour its dots are drawn in. */
 const ZONE_RULE: Record<string, RegulationType> = Object.fromEntries(
   REGULATION_SEEDS.map((seed) => [seed.name, seed.type]),
@@ -548,13 +517,6 @@ const METRIC_LABEL: Record<Metric, string> = {
   fleet: "Fleet size",
   infringements: "Infringements",
   reports: "Reported",
-};
-
-/** What the key is a key TO, said once above it. */
-const LEGEND_LABEL: Record<Metric, string> = {
-  fleet: "Operators",
-  infringements: "Current status",
-  reports: "Reported for",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -697,9 +659,21 @@ export default function ControlV2Page() {
   const [query, setQuery] = React.useState("");
 
   /** The column filters, empty meaning every value, as the DS has it. */
-  const [providers, setProviders] = React.useState<string[]>([]);
-  const [types, setTypes] = React.useState<string[]>([]);
-  const [statuses, setStatuses] = React.useState<string[]>([]);
+  /*
+   * Seeded with every value, because a column head's `value` is exactly what
+   * that column shows -- an empty list is a column showing nothing, which is
+   * what "Unselect all" writes. The seeds are the vocabularies themselves,
+   * not the values present in the rows: the options a head offers are counted
+   * from the fleet the other filters have left, so a list seeded from those
+   * would read as narrowed the moment anything else was.
+   */
+  const [providers, setProviders] = React.useState<string[]>(() =>
+    Object.keys(PROVIDER_STYLES),
+  );
+  const [types, setTypes] = React.useState<string[]>(() =>
+    Object.keys(TYPE_ICON),
+  );
+  const [statuses, setStatuses] = React.useState<string[]>(() => [...STATUSES]);
   const [sort, setSort] = React.useState<{
     column: "plate" | "since";
     direction: SortDirection;
@@ -715,8 +689,6 @@ export default function ControlV2Page() {
     hideKey: "control-v2",
     hiddenStoreKey: "vianova.control-v2.rail-hidden",
   });
-  const [layersOpen, setLayersOpen] = React.useState(false);
-  const [showDevices, setShowDevices] = React.useState(true);
   const [showRules, setShowRules] = React.useState<RegulationType[]>([
     ...REGULATION_TYPES,
   ]);
@@ -731,37 +703,17 @@ export default function ControlV2Page() {
    * the key is the colour the dots are drawn in with nothing in between. The
    * three dimensions share one map because their values cannot collide.
    */
-  const [paint, setPaint] = React.useState<Record<string, CategoryStyle>>({});
-
-  /* Read after mounting rather than in the initial state: the page is
-     prerendered, and a first render that read storage would not match the
-     HTML that was shipped. One frame in the defaults is the price. */
-  React.useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(PAINT_KEY);
-      if (saved) setPaint(JSON.parse(saved) as Record<string, CategoryStyle>);
-    } catch {
-      /* Unreadable or not JSON: the defaults are a fine place to start. */
-    }
-  }, []);
-
-  const repaint = (value: string, next: CategoryStyle) => {
-    const merged = { ...paint, [value]: next };
-    setPaint(merged);
-    keep(merged);
-  };
-
-  /** Back to the palette the screen shipped with. */
-  const forget = () => {
-    setPaint({});
-    keep({});
-  };
-
   /** How the case list is narrowed, when the Reported tile is the one on. */
-  const [caseStatuses, setCaseStatuses] = React.useState<string[]>([]);
+  const [caseStatuses, setCaseStatuses] = React.useState<string[]>(() => [
+    ...REPORT_STATUSES,
+  ]);
   /** Which regulations the infringement list is narrowed to. */
-  const [zones, setZones] = React.useState<string[]>([]);
-  const [reasons, setReasons] = React.useState<string[]>([]);
+  const [zones, setZones] = React.useState<string[]>(() =>
+    REGULATION_SEEDS.map((seed) => seed.name),
+  );
+  const [reasons, setReasons] = React.useState<string[]>(() => [
+    ...REPORT_REASONS,
+  ]);
 
   /* ---------------------------------------------------------------------- */
   /* What the screen is showing                                              */
@@ -784,19 +736,10 @@ export default function ControlV2Page() {
     (except?: "providers" | "types" | "statuses") => {
       const needle = query.trim().toUpperCase();
       return DEVICES.filter((device) => {
-        if (
-          except !== "providers" &&
-          providers.length &&
-          !providers.includes(device.provider)
-        )
+        if (except !== "providers" && !providers.includes(device.provider))
           return false;
-        if (except !== "types" && types.length && !types.includes(device.type))
-          return false;
-        if (
-          except !== "statuses" &&
-          statuses.length &&
-          !statuses.includes(device.status)
-        )
+        if (except !== "types" && !types.includes(device.type)) return false;
+        if (except !== "statuses" && !statuses.includes(device.status))
           return false;
         if (needle && !device.plate.includes(needle)) return false;
         return true;
@@ -813,12 +756,12 @@ export default function ControlV2Page() {
       if (metric === "infringements") {
         const zone = breachOf(device);
         if (zone === null) return false;
-        if (zones.length && !zones.includes(zone)) return false;
+        if (!zones.includes(zone)) return false;
       }
       if (metric === "reports") {
         const report = reportOf(device);
         if (report === null) return false;
-        if (reasons.length && !reasons.includes(report.reason)) return false;
+        if (!reasons.includes(report.reason)) return false;
       }
       return true;
     });
@@ -841,19 +784,14 @@ export default function ControlV2Page() {
   const openCases = React.useMemo(() => {
     const kept = new Set(base.map((device) => device.plate));
     return REPORTS.filter(
-      (report) =>
-        kept.has(report.plate) &&
-        (reasons.length === 0 || reasons.includes(report.reason)),
+      (report) => kept.has(report.plate) && reasons.includes(report.reason),
     );
   }, [base, reasons]);
 
   const cases = React.useMemo(
     () =>
       openCases
-        .filter(
-          (report) =>
-            caseStatuses.length === 0 || caseStatuses.includes(report.status),
-        )
+        .filter((report) => caseStatuses.includes(report.status))
         .sort((a, b) => a.since - b.since),
     [openCases, caseStatuses],
   );
@@ -868,7 +806,7 @@ export default function ControlV2Page() {
       base.filter((device) => {
         const zone = breachOf(device);
         if (zone === null) return false;
-        return zones.length === 0 || zones.includes(zone);
+        return zones.includes(zone);
       }),
     [base, zones],
   );
@@ -881,7 +819,7 @@ export default function ControlV2Page() {
   );
 
   /*
-   * Every category's look, defaults first and the reader's changes over them.
+   * Every category's look.
    *
    * A breaching dot is keyed by the status itself rather than the bucket it
    * rolls up into, even though all eight start in only three tones: the key
@@ -908,123 +846,16 @@ export default function ControlV2Page() {
         { color: REASON_COLOR[key] ?? "#dc7702" } as CategoryStyle,
       ]),
     );
-    return {
-      ...triad,
-      ...reasons,
-      ...PROVIDER_STYLES,
-      ...paint,
-    };
+    return { ...triad, ...reasons, ...PROVIDER_STYLES };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [epoch, paint, tokensReadable]);
+  }, [epoch, tokensReadable]);
 
-  /** One category's look, however it was arrived at. */
+  /** One category's look. */
   const styleOf = React.useCallback(
     (value: string): CategoryStyle =>
       styles[value] ?? { color: "var(--muted-foreground)" },
     [styles],
   );
-
-  /** The swatch that changes a category's colour, which is also its mark. */
-  const swatch = React.useCallback(
-    (value: string) => (
-      <CategoryStylePicker
-        value={value}
-        style={styleOf(value)}
-        logoZoom={LOGO_ZOOM}
-        onChange={(next) => repaint(value, next)}
-      />
-    ),
-    // `repaint` closes over the current paint, which is what makes one change
-    // at a time correct; it is deliberately not a dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [styleOf, paint],
-  );
-
-  /*
-   * The key to the layer that is drawn, and the filter for it.
-   *
-   * One panel instead of four, because the three counts it used to show were
-   * only ever the key to ONE of the four colourings -- it sat there naming
-   * green, amber and red while the map was painted by operator. What it says
-   * now is whatever the lit tile has the map saying, which is the only thing
-   * a legend can honestly be.
-   *
-   * Counts are of the fleet the OTHER filters have left, with the key's own
-   * dimension lifted -- the same rule the column facets follow. Counting its
-   * own dimension would make every row read 0 the moment you switched one
-   * on; ignoring the others would make the key disagree with the tile it is
-   * the key to.
-   */
-  const legend = React.useMemo((): LegendRow[] => {
-    const toggle = (
-      value: string,
-      list: string[],
-      set: (next: string[]) => void,
-    ) =>
-      set(
-        list.includes(value)
-          ? list.filter((item) => item !== value)
-          : [...list, value],
-      );
-
-    if (metric === "fleet") {
-      const pool = sift("providers");
-      return Object.keys(PROVIDER_STYLES).map((name) => ({
-        key: name,
-        label: name,
-        count: pool.filter((device) => device.provider === name).length,
-        on: providers.length === 0 || providers.includes(name),
-        toggle: () => toggle(name, providers, setProviders),
-        mark: swatch(name),
-      }));
-    }
-
-    /*
-     * What state the breaching vehicles are in.
-     *
-     * The eight statuses, not the three buckets they roll up into: the three
-     * are what the removed Availability tile said, and saying it again here
-     * would be the same coarse thing in a new place. The swatch is still the
-     * bucket's colour, because that is what the map can draw -- the label is
-     * the precise status, which is what the reader came for.
-     *
-     * Rows with nothing in them are dropped: a key is for what is on the map.
-     */
-    if (metric === "infringements") {
-      const pool = sift("statuses").filter((device) => {
-        const zone = breachOf(device);
-        if (zone === null) return false;
-        return zones.length === 0 || zones.includes(zone);
-      });
-      return STATUSES.map((status) => ({
-        key: status,
-        label: status,
-        count: pool.filter((device) => device.status === status).length,
-        on: statuses.length === 0 || statuses.includes(status),
-        toggle: () => toggle(status, statuses, setStatuses),
-        mark: swatch(status),
-      })).filter((row) => row.count > 0);
-    }
-
-    const raised = base
-      .map(reportOf)
-      .filter((report): report is Report => report !== null);
-    return REPORT_REASONS.map((reason) => ({
-      key: reason,
-      label: reason,
-      count: raised.filter((report) => report.reason === reason).length,
-      on: reasons.length === 0 || reasons.includes(reason),
-      toggle: () => toggle(reason, reasons, setReasons),
-      mark: swatch(reason),
-    }));
-  }, [metric, sift, base, swatch, providers, statuses, zones, reasons]);
-
-  /** Put the lit layer's key back to showing everything. */
-  const reset = () => {
-    if (metric === "fleet") return setProviders([]);
-    if (metric === "infringements") return setStatuses([]);
-    setReasons([]);
-  };
 
   /** The vehicle behind a case, which the case only knows by plate. */
   const deviceByPlate = React.useMemo(() => {
@@ -1046,18 +877,16 @@ export default function ControlV2Page() {
    */
   const points: CategoryPoint[] = React.useMemo(
     () =>
-      showDevices
-        ? rows.map((device) => ({
-            position: device.position,
-            category:
-              metric === "fleet"
-                ? device.provider
-                : metric === "infringements"
-                  ? device.status
-                  : (reportOf(device)?.reason ?? "Fallen over"),
-          }))
-        : [],
-    [rows, metric, showDevices],
+      rows.map((device) => ({
+        position: device.position,
+        category:
+          metric === "fleet"
+            ? device.provider
+            : metric === "infringements"
+              ? device.status
+              : (reportOf(device)?.reason ?? "Fallen over"),
+      })),
+    [rows, metric],
   );
 
   useCategoryPointLayer({
@@ -1192,7 +1021,6 @@ export default function ControlV2Page() {
    */
   const flyTo = (device: Device) => {
     setPicked(device);
-    setLayersOpen(false);
     map?.flyTo({ center: device.position, zoom: Math.max(16, map.getZoom()) });
   };
 
@@ -1249,7 +1077,6 @@ export default function ControlV2Page() {
       /* A click on bare basemap puts the panel away, the way clicking off a
          selection does everywhere else. */
       setPicked(hit);
-      if (hit) setLayersOpen(false);
     };
     /* The cursor asks MapLibre rather than scanning the rows: this runs on
        every pointer move, and a pass over thousands of devices per move is
@@ -1485,80 +1312,50 @@ export default function ControlV2Page() {
               </FloatingPanel>
             </div>
 
+            {/*
+             * The regulations, out of the Layers menu and onto the canvas.
+             *
+             * They are the only layer on this screen that is ground rather
+             * than dots, and the only one a reader turns on and off while
+             * reading rather than once at the start -- "is this a no-go or a
+             * slow zone" is the question the map is being asked. A layer you
+             * toggle that often does not belong behind a button that also
+             * hides what it is currently showing you.
+             *
+             * What is left in the Layers menu is the device layer, which is
+             * set once and forgotten.
+             */}
             <FloatingPanel className="w-full">
               <FloatingPanelBody className="p-2 pt-2">
-                <p className="text-muted-foreground px-1 pb-1.5 text-xs">
-                  {LEGEND_LABEL[metric]}
-                </p>
-                <div className="flex flex-col gap-0.5">
-                  {/*
-                   * Two controls on one row, because the swatch and the name
-                   * answer two different questions: what colour is this, and
-                   * is it on the map. Nesting the picker inside the filter
-                   * button would make neither of them clickable.
-                   */}
-                  {legend.map((row) => (
-                    <div
-                      key={row.key}
-                      className={cn(
-                        "flex items-center gap-1 rounded-lg pr-1.5 transition-colors",
-                        row.on ? "hover:bg-muted" : "hover:bg-muted",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "flex shrink-0 items-center",
-                          !row.on && "opacity-40",
-                        )}
-                      >
-                        {row.mark}
-                      </span>
-                      <button
-                        type="button"
-                        title={row.label}
-                        aria-pressed={!row.on}
-                        onClick={row.toggle}
-                        className={cn(
-                          "pointer-coarse:h-11 flex h-8 min-w-0 flex-1 items-center gap-2 text-sm transition-colors",
-                          row.on
-                            ? "text-foreground"
-                            : "text-muted-foreground/60 hover:text-muted-foreground",
-                        )}
-                      >
-                        <span className="flex-1 truncate text-left">
-                          {row.label}
-                        </span>
-                        <span className="text-sm font-medium tabular-nums">
-                          {row.count.toLocaleString("en")}
-                        </span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                {/* Two ways back, each shown only once there is something
-                    to go back from: colours are kept between visits, so a
-                    palette somebody muddled on Tuesday is still muddled on
-                    Wednesday unless this is here. */}
-                <div className="mt-1.5 flex flex-wrap gap-3 px-1.5">
-                  {legend.some((row) => !row.on) ? (
-                    <button
-                      type="button"
-                      onClick={reset}
-                      className="text-primary-ink text-xs hover:underline"
-                    >
-                      Show them all
-                    </button>
-                  ) : null}
-                  {Object.keys(paint).length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={forget}
-                      className="text-muted-foreground hover:text-foreground text-xs hover:underline"
-                    >
-                      Reset the colours
-                    </button>
-                  ) : null}
-                </div>
+                <LayerGroup label="Regulations">
+                  {REGULATION_TYPES.map((kind) => {
+                    const on = showRules.includes(kind);
+                    return (
+                      <LayerRow
+                        key={kind}
+                        label={kind}
+                        mark={
+                          <RuleTypeIcon
+                            size="sm"
+                            type={RULE_TYPE_KEY[kind] ?? "no_parking"}
+                          />
+                        }
+                        count={
+                          REGULATION_SEEDS.filter((seed) => seed.type === kind)
+                            .length
+                        }
+                        on={on}
+                        onToggle={() =>
+                          setShowRules((was) =>
+                            on
+                              ? was.filter((name) => name !== kind)
+                              : [...was, kind],
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </LayerGroup>
               </FloatingPanelBody>
             </FloatingPanel>
           </div>
@@ -1598,99 +1395,17 @@ export default function ControlV2Page() {
           </div>
 
           {/*
-           * The right edge, top down: what you turn on, then what you were
-           * shown, in one column so the two can never land on top of one
-           * another. The map's own furniture -- zoom and basemap -- stays at
-           * the bottom, where the product keeps it and where it is out of the
-           * way of the city.
+           * The right edge holds one thing: the vehicle you asked about.
            *
-           * One slot, two occupants, and the last one in wins: between the
-           * layers panel and a device's card there is not the height for
-           * both, and a column that scrolls would put a scrollbar over the
-           * map to solve a problem nobody has -- you open layers to change
-           * what the map draws, and you open a card to read one vehicle.
-           * Each is a click away from the other.
+           * It used to arbitrate between a layers panel and that card, which
+           * was a rule worth writing when two things wanted the same slot.
+           * The regulations moved to the left edge and the device layer was
+           * the only one left behind the button, so the button went with it
+           * -- a menu holding one switch that is never thrown is furniture
+           * over the city for nothing. The map's own controls stay at the
+           * bottom, where the product keeps them.
            */}
           <div className="absolute top-4 right-4 z-20 flex max-h-[calc(100%-var(--dock)-2rem)] flex-col items-end gap-2">
-            <Button
-              variant={layersOpen ? "default" : "outline"}
-              size="icon"
-              aria-expanded={layersOpen}
-              aria-label="Layers"
-              onClick={() => {
-                if (!layersOpen) setPicked(null);
-                setLayersOpen((was) => !was);
-              }}
-              className={cn(
-                "pointer-coarse:size-11 shrink-0 shadow-lg",
-                layersOpen ? "" : "bg-card/95 backdrop-blur",
-              )}
-            >
-              <Layers />
-            </Button>
-
-            {layersOpen ? (
-              <FloatingPanel className="max-h-[min(26rem,60vh)] w-64">
-                <FloatingPanelHeader>
-                  <FloatingPanelTitle>Layers</FloatingPanelTitle>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Close the layers panel"
-                    onClick={() => setLayersOpen(false)}
-                  >
-                    <X />
-                  </Button>
-                </FloatingPanelHeader>
-                <FloatingPanelBody className="p-2 pt-0">
-                  <LayerGroup label="Devices">
-                    <LayerRow
-                      label="All devices"
-                      mark={
-                        <span
-                          aria-hidden
-                          className="bg-primary-ink size-2.5 rounded-full"
-                        />
-                      }
-                      count={rows.length}
-                      on={showDevices}
-                      onToggle={() => setShowDevices((was) => !was)}
-                    />
-                  </LayerGroup>
-                  <LayerGroup label="Regulation types">
-                    {REGULATION_TYPES.map((kind) => {
-                      const on = showRules.includes(kind);
-                      return (
-                        <LayerRow
-                          key={kind}
-                          label={kind}
-                          mark={
-                            <RuleTypeIcon
-                              size="sm"
-                              type={RULE_TYPE_KEY[kind] ?? "no_parking"}
-                            />
-                          }
-                          count={
-                            REGULATION_SEEDS.filter(
-                              (seed) => seed.type === kind,
-                            ).length
-                          }
-                          on={on}
-                          onToggle={() =>
-                            setShowRules((was) =>
-                              on
-                                ? was.filter((name) => name !== kind)
-                                : [...was, kind],
-                            )
-                          }
-                        />
-                      );
-                    })}
-                  </LayerGroup>
-                </FloatingPanelBody>
-              </FloatingPanel>
-            ) : null}
-
             {/* The device somebody asked about, from a dot or from a row. */}
             {picked ? (
               <DevicePanel

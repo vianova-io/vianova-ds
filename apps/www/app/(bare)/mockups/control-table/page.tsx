@@ -2300,6 +2300,11 @@ function Rows({
                     : []
                 }
                 value={view.filters[column] ?? []}
+                /* This screen writes the same lists from a toggle group, a
+                   chip bar and the smart filters, where emptying one is how a
+                   reader stops narrowing -- so an empty list here has to go on
+                   meaning every value. */
+                emptyMeansAll
                 onValueChange={
                   onFilter ? (next) => onFilter(column, next) : undefined
                 }
