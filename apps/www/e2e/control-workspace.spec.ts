@@ -23,8 +23,9 @@ import { settle } from "./examples";
  * map and the table are about, a row opens a vehicle's card, the key takes a
  * regulation type off the map.
  *
- * None of the three has a report form yet, so nothing here files or manages
- * a report.
+ * In all three the vehicle's card has two more faces, the report form and
+ * the case, and they stand where the card stands. The desktop tests send a
+ * report and close it; the phone test checks the form opens in the sheet.
  */
 
 const BLOCKING = new Set(["serious", "critical"]);
@@ -113,6 +114,27 @@ test.describe("on a phone", () => {
     await card.getByRole("button", { name: `Close ${plate}` }).click();
     await expect(card).toHaveCount(0);
     await expect(root.locator("[data-plate]").first()).toBeVisible();
+  });
+
+  test("the report form opens in the sheet, and Cancel goes back to the card", async ({ page }) => {
+    const root = await openPhone(page);
+
+    const first = root.locator("[data-plate]").first();
+    const plate = (await first.getAttribute("data-plate")) ?? "";
+    await first.click();
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await card.getByRole("button", { name: "Report device" }).click();
+
+    // The face has replaced the card, so the reading starts at its name --
+    // and six reasons, a comment and a photo want the tall sheet.
+    await expect(card.getByRole("heading", { name: "Report device" })).toBeFocused();
+    await expect(card.getByRole("radio")).toHaveCount(6);
+    await expect(sheet(root)).toHaveAttribute("data-snap", "full");
+    await expectNoBlockingViolations(page);
+
+    // Back where they were, on the button they pressed.
+    await card.getByRole("button", { name: "Cancel" }).click();
+    await expect(card.getByRole("button", { name: "Report device" })).toBeFocused();
   });
 
   test("the sheet goes down to the three numbers and up to the whole list", async ({ page }) => {
@@ -357,6 +379,87 @@ test.describe("on a desktop", () => {
 
     await card.getByRole("button", { name: `Close ${plate}` }).click();
     await expect(card).toHaveCount(0);
+  });
+
+  test("a report is sent from the card, counted, and then resolved", async ({ page }) => {
+    const root = await openDesktop(page);
+    await expect(tile(root, "Reported")).toContainText("71");
+
+    const first = root.locator("[data-slot=table] tbody tr").first();
+    const locate = first.getByRole("button", { name: /^Show .+ on the map$/ });
+    const plate = ((await locate.getAttribute("aria-label")) ?? "").replace(
+      /^Show (.+) on the map$/,
+      "$1",
+    );
+    await first.click();
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await card.getByRole("button", { name: "Report device" }).click();
+
+    // Nothing is sent without a reason, and the form says which answer is
+    // missing rather than going quiet.
+    await card.getByRole("button", { name: /^Send to / }).click();
+    await expect(card.getByRole("alert")).toHaveText("Choose a reason.");
+    await expect(tile(root, "Reported")).toContainText("71");
+
+    await card.getByRole("radio", { name: "Blocking a ramp" }).click();
+    await card.getByLabel("Comment (optional)").fill("Across the dropped kerb.");
+    await card.getByRole("button", { name: /^Send to / }).click();
+
+    // Sent: the card turns to the new case, and the case is one more on the
+    // tile -- the same case, not a message about one.
+    await expect(card.getByRole("heading", { name: /^Report C-\d+$/ })).toBeVisible();
+    await expect(card.getByText("Open report", { exact: true })).toBeVisible();
+    await expect(card.getByText("Across the dropped kerb.")).toBeVisible();
+    await expect(card.getByRole("status")).toContainText(/^Report C-\d+ sent to /);
+    await expect(tile(root, "Reported")).toContainText("72");
+    await expectNoBlockingViolations(page);
+
+    // Sending is not closing. The one who has just reported it is told who
+    // it is waiting for and offered Done -- not Resolve and Reject, which
+    // are somebody's next job and usually somebody else's.
+    await expect(card.getByText(/^Sent to /)).toBeVisible();
+    await expect(card.getByText(/^Waiting for /)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Reject" })).toHaveCount(0);
+    // Still one press away, for when it is the same person after all.
+    await expect(card.getByRole("button", { name: "Update status" })).toBeVisible();
+
+    // A vehicle with a case open cannot be reported twice. The button is not
+    // greyed out: it is the way to the case.
+    await card.getByRole("button", { name: "Done" }).click();
+    await expect(card.getByRole("button", { name: "Report device" })).toHaveCount(0);
+    // By its exact name: the reading above it is also a way to the case.
+    await card.getByRole("button", { name: "View report", exact: true }).click();
+
+    // Opened on purpose, the case has its two answers ready. Closing asks
+    // once, and needs to know how it ended.
+    await card.getByRole("button", { name: "Resolve" }).click();
+    await card.getByRole("button", { name: "Mark resolved" }).click();
+    await expect(card.getByRole("alert")).toHaveText("Choose how it ended.");
+    await card.getByRole("radio", { name: "Removed by the city" }).click();
+    await card.getByRole("button", { name: "Mark resolved" }).click();
+
+    await expect(card.getByText("Resolved · Removed by the city")).toBeVisible();
+    await expect(tile(root, "Reported")).toContainText("71");
+    await expect(card.getByRole("button", { name: "Report again" })).toBeVisible();
+  });
+
+  test("a row of the case list opens its case, not the vehicle's card", async ({ page }) => {
+    const root = await openDesktop(page);
+    await tile(root, "Reported").click();
+
+    const row = root.locator("[data-slot=table] tbody tr[data-plate]").first();
+    const plate = (await row.getAttribute("data-plate")) ?? "";
+    await row.click();
+
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await expect(card.getByRole("heading", { name: /^Report C-\d+$/ })).toBeVisible();
+    await expect(card.getByRole("heading", { name: "What happened" })).toBeVisible();
+    await expectNoBlockingViolations(page);
+
+    // The card is one step back, and it knows the vehicle has a case.
+    await card.getByRole("button", { name: `Back to ${plate}` }).click();
+    await expect(card.getByRole("heading", { name: plate })).toBeVisible();
   });
 
   test("the key takes a regulation type off the map, and puts it back", async ({ page }) => {

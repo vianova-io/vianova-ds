@@ -37,9 +37,13 @@
  *
  * The block used to carry an older layout below 1024px with a model of its
  * own -- reported devices, roles, a report form and a "Manage reported
- * device" dialog. It is gone, and they went with it: "Report device" is the
- * place they will open from, in all three layouts, when they are drawn in
- * this language. `className` and `navSlot` are the only props.
+ * device" dialog. It is gone. Reporting came back in this language: the
+ * vehicle's card has three faces -- the card, the report form, and the case
+ * -- and they stand where the card stands in each layout, so the map stays in
+ * view while somebody says what is wrong with the thing on it. The cases are
+ * state, not a constant: a report that is sent is a row in the table, a mark
+ * on the map and one more on the tile. Roles did not come back; the screen
+ * is the city's. `className` and `navSlot` are the only props.
  *
  * WHAT THE DESKTOP DECIDED
  *
@@ -84,8 +88,10 @@ import {
   BatteryMedium,
   Bike,
   Building2,
+  Camera,
   Check,
   ChevronDown,
+  ChevronRight,
   CircleCheck,
   CircleHelp,
   CircleParking,
@@ -111,6 +117,7 @@ import {
   PersonStanding,
   Radar,
   Search,
+  Send,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -132,6 +139,16 @@ import type {
   MapMouseEvent,
 } from "maplibre-gl";
 import { Button } from "@/registry/vianova/ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  FieldTitle,
+} from "@/registry/vianova/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/registry/vianova/ui/radio-group";
+import { Spinner } from "@/registry/vianova/ui/spinner";
+import { Textarea } from "@/registry/vianova/ui/textarea";
 import {
   InputGroup,
   InputGroupAddon,
@@ -166,6 +183,7 @@ import {
   TableCard,
 } from "@/registry/vianova/patterns/table-card";
 import { CopyButton } from "@/registry/vianova/patterns/copy-button";
+import { Timeline, TimelineItem } from "@/registry/vianova/patterns/timeline";
 import { CategoryBadge } from "@/registry/vianova/product/category-badge";
 import {
   FacetFilter,
@@ -238,7 +256,8 @@ import {
   REPORT_OUTCOMES,
   REPORT_REASONS,
   REPORT_STATUSES,
-  reportOf,
+  type ReportOutcome,
+  type ReportReason,
   REPORTS,
   sinceLabel,
   STATUS_BUCKET,
@@ -320,6 +339,40 @@ const REASON_LOOK: Record<
   "Blocking a ramp": { color: "#8339b0", icon: Accessibility },
   Abandoned: { color: "#0f91b2", icon: Hourglass },
   Vandalism: { color: "#dd2824", icon: Hammer },
+};
+
+/**
+ * Which face of the vehicle's card is up.
+ *
+ * The card, the form that reports it, or one case. A case is named by its
+ * number and not by the vehicle, because a vehicle that was reported twice
+ * has two and the table can open either.
+ */
+type Face =
+  | { is: "card" }
+  | { is: "report" }
+  /* `fresh` is the case seen by the one who has just sent it. */
+  | { is: "case"; id: string; fresh?: boolean };
+
+const CARD: Face = { is: "card" };
+
+/** What the form hands back when it is sent. */
+type ReportDraft = {
+  reason: ReportReason;
+  comment: string;
+  photos: string[];
+};
+
+/** How a case can be resolved. The fourth outcome is what a rejection is. */
+const RESOLUTIONS = REPORT_OUTCOMES.filter(
+  (outcome) => outcome !== "Not an infringement",
+);
+
+/** Who raised it, as the start of a sentence. */
+const ORIGIN_PHRASE: Record<string, string> = {
+  "Citizen app": "Reported from the citizen app",
+  "City agent": "Reported by a city agent",
+  Operator: "Reported by the operator",
 };
 
 /** Who filed the case, as a glyph. */
@@ -926,19 +979,40 @@ type Projector = {
 };
 
 /**
- * Sprite sizes come off a ladder, not a continuum.
+ * A sprite is composed at the size it is drawn at, to the device pixel.
  *
- * A mark's width follows the zoom, which during a pinch is a different
- * number every frame. Composing a sprite per number would compose hundreds;
- * eight rungs to the octave is close enough that the blit is never scaled by
- * more than a few percent, which is below what an eye can find.
+ * They used to come off a ladder, eight sizes to the octave, on the argument
+ * that a blit scaled by a few percent is below what an eye can find. It is
+ * not, on a mark this small with a ring one pixel wide: a ring resampled by
+ * four percent, at whatever fraction of a pixel the vehicle happens to stand
+ * on, is two pixels of grey on one side and one on the other, and no two
+ * marks on the map agree about which side. That is what "rasterised and
+ * uneven" was.
+ *
+ * So there are two ways to draw a mark, and which one depends on whether
+ * anything is moving.
+ *
+ * At rest every mark is a copy: the sprite is exactly as many device pixels
+ * wide as the mark, and it is put down on a whole pixel, so nothing is
+ * resampled and every ring is the ring that was composed. Moving -- a pan, a
+ * pinch, a flight -- the marks are scaled from whatever sprite is to hand
+ * and placed where the map says, fractions and all, because a mark that
+ * jumps to the nearest pixel while its street slides under it is worse than
+ * one that is a little soft for the length of a gesture. The frame after the
+ * map stops puts them back on the grid.
+ *
+ * Nothing is composed while the map moves, which is what the ladder was
+ * really for: a pinch is a different size every frame, and it does not need
+ * a sprite for each.
  */
-const SIZE_STEPS = 8;
+const SPRITE_FLOOR = 4;
 
-/** The nearest rung of the ladder, in device pixels. */
+/** More sprites than this and the least of the worries is which to keep. */
+const SPRITE_LIMIT = 480;
+
+/** How many device pixels wide a mark of this CSS width is. */
 function spriteSize(devicePx: number): number {
-  const rung = Math.round(Math.log2(Math.max(4, devicePx)) * SIZE_STEPS);
-  return Math.max(4, Math.round(2 ** (rung / SIZE_STEPS)));
+  return Math.max(SPRITE_FLOOR, Math.round(devicePx));
 }
 
 function useMapBadges({
@@ -962,11 +1036,11 @@ function useMapBadges({
   lift: BadgePoint | null;
 }): Projector {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
-  /** One sprite per category AND rung, so every blit is at its native size. */
+  /** One sprite per category AND size, so a mark at rest is a plain copy. */
   const sprites = React.useRef(new Map<string, HTMLCanvasElement>());
-  /** The last size composed for a category, to draw while a rung is pending. */
+  /** The last size composed for a category, to draw while the map moves. */
   const nearest = React.useRef(new Map<string, HTMLCanvasElement>());
-  /** Rungs already asked for, so a pinch cannot queue the same canvas twice. */
+  /** Sizes already asked for, so two frames cannot queue the same canvas. */
   const pending = React.useRef(new Set<string>());
   /** Bumped when the palette changes, to drop compositions already in flight. */
   const era = React.useRef(0);
@@ -1022,20 +1096,65 @@ function useMapBadges({
     const markSize = latest.current.markWidth(zoom);
     const half = markSize / 2;
 
-    /* One rung serves the whole frame, because every mark is the same size.
-       Ask for any category that has not been composed at it yet; until that
-       lands the last size composed stands in, so a zoom never empties the
-       map. */
+    /* One size serves the whole frame, because every mark is the same size.
+       At rest, ask for any category not composed at it yet; until that lands
+       the last size composed stands in, so a zoom never empties the map.
+       Moving, ask only for a category that has nothing to stand in at all. */
+    const moving = map.isMoving();
     const rung = spriteSize(markSize * dpr);
     for (const category of Object.keys(palette.current.styles)) {
-      if (!sprites.current.has(`${category}@${rung}`)) {
-        composeRef.current(category, rung);
-      }
+      if (sprites.current.has(`${category}@${rung}`)) continue;
+      if (moving && nearest.current.has(category)) continue;
+      composeRef.current(category, rung);
     }
+
+    /**
+     * Put one mark down.
+     *
+     * In device pixels, with no transform between the sprite and the
+     * screen. At rest, with the sprite that was made for this size, it is a
+     * copy onto whole pixels. Otherwise it is scaled to the size the mark
+     * should be and placed where the map put it.
+     */
+    const stamp = (
+      own: HTMLCanvasElement | undefined,
+      spare: HTMLCanvasElement | undefined,
+      at: { x: number; y: number },
+      css: number,
+      px: number,
+    ) => {
+      if (own && !moving) {
+        ctx.drawImage(
+          own,
+          Math.round(at.x * dpr - px / 2),
+          Math.round(at.y * dpr - px / 2),
+        );
+        return;
+      }
+      const sprite = own ?? spare;
+      if (!sprite) return;
+      const side = css * dpr;
+      ctx.drawImage(
+        sprite,
+        at.x * dpr - side / 2,
+        at.y * dpr - side / 2,
+        side,
+        side,
+      );
+    };
 
     const halo = latest.current.ring;
     if (halo) {
-      const at = map.project(halo.position);
+      const spot = map.project(halo.position);
+      /* Centred on where the mark will actually be put, which at rest is
+         the nearest whole pixel and not the spot itself: a halo a quarter
+         of a pixel off its mark is a halo that is thicker on one side. */
+      const at = moving
+        ? spot
+        : {
+            x: (Math.round(spot.x * dpr - rung / 2) + rung / 2) / dpr,
+            y: (Math.round(spot.y * dpr - rung / 2) + rung / 2) / dpr,
+          };
       const r = half + 7;
       ctx.beginPath();
       ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
@@ -1051,17 +1170,24 @@ function useMapBadges({
       ctx.stroke();
     }
 
+    /* From here the painter works in device pixels: see `stamp`. */
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
     for (const point of latest.current.points) {
-      const sprite =
-        sprites.current.get(`${point.category}@${rung}`) ??
-        nearest.current.get(point.category);
-      if (!sprite) continue;
       const at = map.project(point.position);
       /* Points off the canvas still cost a projection, but not a paint: it
          would clip them anyway, and `drawImage` is the expensive half. */
       if (at.x < -markSize || at.y < -markSize) continue;
       if (at.x > width + markSize || at.y > height + markSize) continue;
-      ctx.drawImage(sprite, at.x - half, at.y - half, markSize, markSize);
+      stamp(
+        sprites.current.get(`${point.category}@${rung}`),
+        nearest.current.get(point.category),
+        at,
+        markSize,
+        rung,
+      );
     }
 
     /* The mark under the pointer, once more and a little larger. Last, so
@@ -1071,18 +1197,19 @@ function useMapBadges({
     if (lifted) {
       const grow = Math.min(8, Math.max(3, markSize * 0.15));
       const size = markSize + grow;
-      const key = `${lifted.category}@${spriteSize(size * dpr)}`;
+      const raised = spriteSize(size * dpr);
+      const key = `${lifted.category}@${raised}`;
       if (!sprites.current.has(key)) {
-        composeRef.current(lifted.category, spriteSize(size * dpr));
+        composeRef.current(lifted.category, raised);
       }
-      const sprite =
-        sprites.current.get(key) ??
+      stamp(
+        sprites.current.get(key),
         sprites.current.get(`${lifted.category}@${rung}`) ??
-        nearest.current.get(lifted.category);
-      if (sprite) {
-        const at = map.project(lifted.position);
-        ctx.drawImage(sprite, at.x - size / 2, at.y - size / 2, size, size);
-      }
+          nearest.current.get(lifted.category),
+        map.project(lifted.position),
+        size,
+        raised,
+      );
     }
   }, [map]);
 
@@ -1118,11 +1245,16 @@ function useMapBadges({
      * trailing its street by a few pixels and snapping back when you stop.
      */
     map.on("move", paint);
+    /* The frame that puts the marks back on the pixel grid. `move` has
+       already fired for the camera's last position, but with the map still
+       counting itself as moving. */
+    map.on("moveend", paint);
     map.on("resize", paint);
     paint();
 
     return () => {
       map.off("move", paint);
+      map.off("moveend", paint);
       map.off("resize", paint);
       canvas.remove();
       canvasRef.current = null;
@@ -1142,6 +1274,9 @@ function useMapBadges({
       const mine = era.current;
       void composeBadge(style, px, palette.current.ringColor).then((data) => {
         if (mine !== era.current) return;
+        /* A long session of zooming is a sprite for every size it stopped
+           at. The stand-ins are kept, so the map is never left bare. */
+        if (sprites.current.size >= SPRITE_LIMIT) sprites.current.clear();
         const sheet = document.createElement("canvas");
         sheet.width = px;
         sheet.height = px;
@@ -2131,7 +2266,7 @@ const statusMarkUrl = (status: string, disc: string): string | undefined =>
  * plates, operator names and English status labels, and `toUpperCase` is
  * what the plate match already did.
  */
-const deviceHaystack = (device: Device): string =>
+const deviceHaystack = (device: Device, reason: string): string =>
   [
     device.plate,
     device.type,
@@ -2139,7 +2274,7 @@ const deviceHaystack = (device: Device): string =>
     device.status,
     device.event,
     breachOf(device) ?? "",
-    reportOf(device)?.reason ?? "",
+    reason,
   ]
     .join(" ")
     .toUpperCase();
@@ -2848,6 +2983,39 @@ function ControlScreen({
   const [panelTab, setPanelTab] = React.useState("key");
 
   const [picked, setPicked] = React.useState<Device | null>(null);
+  /* Which face of the picked vehicle's card is up. */
+  const [face, setFace] = React.useState<Face>(CARD);
+  /*
+   * The cases, as state.
+   *
+   * They were a constant while nothing on the screen could raise or close
+   * one. Now the card can do both, and a report that is sent has to turn up
+   * everywhere a case is counted -- the tile, the table, the map's Reported
+   * layer, the search -- or the form is a form that does nothing.
+   */
+  const [book, setBook] = React.useState<readonly Report[]>(REPORTS);
+  /*
+   * The case on a vehicle. A vehicle can now carry more than one -- a closed
+   * one and the one raised after it -- so the lookup has an opinion: the open
+   * case wins, and failing that the latest.
+   */
+  const caseByPlate = React.useMemo(() => {
+    const byPlate: Record<string, Report> = {};
+    for (const report of book) {
+      const had = byPlate[report.plate];
+      if (
+        !had ||
+        report.status === "Open report" ||
+        (had.status !== "Open report" && report.since < had.since)
+      )
+        byPlate[report.plate] = report;
+    }
+    return byPlate;
+  }, [book]);
+  const reportFor = React.useCallback(
+    (device: Device): Report | null => caseByPlate[device.plate] ?? null,
+    [caseByPlate],
+  );
   /* The two pieces of chrome whose height nothing can predict: the key grows
      a row per category, and the table is on the end of a drag handle. `flyTo`
      measures them so a vehicle never lands behind either. */
@@ -2948,13 +3116,15 @@ function ControlScreen({
         if (
           except !== "query" &&
           needle &&
-          !deviceHaystack(device).includes(needle)
+          !deviceHaystack(device, reportFor(device)?.reason ?? "").includes(
+            needle,
+          )
         )
           return false;
         return true;
       });
     },
-    [providers, types, statuses, events, bands, query],
+    [providers, types, statuses, events, bands, query, reportFor],
   );
 
   /** The fleet under the filters, before a layer narrows it any further. */
@@ -2968,7 +3138,7 @@ function ControlScreen({
         if (!zones.includes(zone)) return false;
       }
       if (metric === "reports") {
-        const report = reportOf(device);
+        const report = reportFor(device);
         if (report === null) return false;
         if (!reasons.includes(report.reason)) return false;
       }
@@ -3000,15 +3170,15 @@ function ControlScreen({
           return batteryOf(a) - batteryOf(b);
         case "reported":
           return (
-            rankIn(REPORT_REASONS, reportOf(a)?.reason ?? null) -
-            rankIn(REPORT_REASONS, reportOf(b)?.reason ?? null)
+            rankIn(REPORT_REASONS, reportFor(a)?.reason ?? null) -
+            rankIn(REPORT_REASONS, reportFor(b)?.reason ?? null)
           );
         default:
           return a.since - b.since;
       }
     };
     return [...kept].sort((a, b) => compare(a, b) * way);
-  }, [base, metric, zones, reasons, sort]);
+  }, [base, metric, zones, reasons, sort, reportFor]);
 
   /*
    * The cases, narrowed by the same search box as the devices.
@@ -3020,10 +3190,10 @@ function ControlScreen({
   /** The cases whose vehicle is still in the fleet the filters have left. */
   const openCases = React.useMemo(() => {
     const kept = new Set(base.map((device) => device.plate));
-    return REPORTS.filter(
+    return book.filter(
       (report) => kept.has(report.plate) && reasons.includes(report.reason),
     );
-  }, [base, reasons]);
+  }, [base, reasons, book]);
 
   /*
    * The case list's own filters, with one liftable -- the same bargain the
@@ -3141,7 +3311,7 @@ function ControlScreen({
       return zone !== null && zones.includes(zone);
     }).length;
     const cases = tallyReports(
-      REPORTS.filter(
+      book.filter(
         (report) => plates.has(report.plate) && reasons.includes(report.reason),
       ),
     );
@@ -3150,7 +3320,7 @@ function ControlScreen({
       infringements: breachingAll,
       reports: cases["Open report"],
     };
-  }, [zones, reasons]);
+  }, [zones, reasons, book]);
 
   /*
    * Every category's look.
@@ -3373,8 +3543,8 @@ function ControlScreen({
         ? device.provider
         : metric === "infringements"
           ? device.status
-          : (reportOf(device)?.reason ?? "Fallen over"),
-    [metric],
+          : (reportFor(device)?.reason ?? "Fallen over"),
+    [metric, reportFor],
   );
 
   const points: CategoryPoint[] = React.useMemo(
@@ -3473,12 +3643,14 @@ function ControlScreen({
    * snap back would lose the street the vehicle is on, which is the thing
    * being looked at.
    */
-  const flyTo = (device: Device) => {
+  const flyTo = (device: Device, to: Face = CARD) => {
     setPicked(device);
+    setFace(to);
     /* On a phone the vehicle opens in the sheet, and the sheet has to be at
-       the one height that shows both it and the street it is standing in. */
+       the one height that shows both it and the street it is standing in.
+       A case is for reading, so it gets the tall one. */
     if (phone) {
-      setSnap("half");
+      setSnap(to.is === "card" ? "half" : "full");
       setSheet("list");
       setKeyOpen(false);
     }
@@ -3895,6 +4067,7 @@ function ControlScreen({
     const click = (event: MapMouseEvent) => {
       const hit = nearest(pointIn(event));
       setPicked(hit);
+      setFace(CARD);
       if (hit) raise.current(hit);
     };
     /* Leaving the canvas and starting a drag end the reading the same way.
@@ -4522,7 +4695,7 @@ function ControlScreen({
             style={{ backgroundColor: styleOf(value).color }}
           />
         ),
-        count: REPORTS.filter((r) => r.reason === value).length,
+        count: book.filter((r) => r.reason === value).length,
       })),
       value: reasons,
       onValueChange: setReasons,
@@ -4806,11 +4979,90 @@ function ControlScreen({
     </>
   );
 
+  /**
+   * Turn the card to another face.
+   *
+   * On a phone the form and the case want the tall sheet: six reasons, a
+   * comment and a photo do not fit in the half that shows a card.
+   */
+  const turn = (next: Face) => {
+    setFace(next);
+    if (phone && next.is !== "card") setSnap("full");
+  };
+
+  /** File a report on a vehicle, and hand back the number it was given. */
+  const fileReport = (device: Device, draft: ReportDraft): string => {
+    const id = `C-${4100 + book.length}`;
+    setBook((all) => [
+      ...all,
+      {
+        id,
+        plate: device.plate,
+        provider: device.provider,
+        type: device.type,
+        status: "Open report",
+        reason: draft.reason,
+        /* This screen is the city's, so the one who files here is its agent. */
+        origin: "City agent",
+        since: 0,
+        closed: null,
+        outcome: null,
+        position: device.position,
+        ...(draft.comment ? { comment: draft.comment } : {}),
+        ...(draft.photos.length ? { photos: draft.photos } : {}),
+      },
+    ]);
+    setFace({ is: "case", id, fresh: true });
+    return id;
+  };
+
+  /** Close a case, one of the two ways a case closes. */
+  const settleCase = (
+    id: string,
+    status: "Resolved" | "Rejected",
+    outcome: ReportOutcome,
+    note: string,
+  ) =>
+    setBook((all) =>
+      all.map((report) =>
+        report.id === id
+          ? {
+              ...report,
+              status,
+              outcome,
+              closed: 0,
+              ...(note ? { note } : {}),
+            }
+          : report,
+      ),
+    );
+
+  /* One card, drawn in whichever place the layout keeps it. */
+  const card = picked ? (
+    <DevicePanel
+      style={styleOf(picked.provider)}
+      reasonColor={styleOf(reportFor(picked)?.reason ?? "").color}
+      device={picked}
+      report={reportFor(picked)}
+      breach={breachOf(picked)}
+      face={face}
+      shown={
+        face.is === "case"
+          ? (book.find((report) => report.id === face.id) ?? null)
+          : null
+      }
+      onFace={turn}
+      onFile={(draft) => fileReport(picked, draft)}
+      onSettle={settleCase}
+      onClose={() => setPicked(null)}
+    />
+  ) : null;
+
   if (phone) {
     const reports = metric === "reports";
     const unit = reports ? "case" : "device";
     const total = reports ? cases.length : rows.length;
-    const whole = reports ? REPORTS.length : FLEET_SIZE;
+    const whole = reports ? book.length : FLEET_SIZE;
     const narrowed = reports ? caseNarrowed : deviceNarrowed;
     const clear = reports ? clearCases : clearDevices;
     const clearLabel = reports ? caseClearLabel : deviceClearLabel;
@@ -4981,14 +5233,7 @@ function ControlScreen({
               className="bg-card border-border flex h-full min-h-0 flex-col overflow-hidden rounded-t-2xl border border-b-0 pt-7 shadow-[0_-10px_20px_-10px_rgba(3,6,10,0.22)]"
             >
               {picked ? (
-                <DevicePanel
-                  style={styleOf(picked.provider)}
-                  reasonColor={styleOf(reportOf(picked)?.reason ?? "").color}
-                  device={picked}
-                  report={reportOf(picked)}
-                  breach={breachOf(picked)}
-                  onClose={() => setPicked(null)}
-                />
+                card
               ) : sheet === "filters" ? (
                 <FacetPage
                   facets={facets}
@@ -5122,7 +5367,10 @@ function ControlScreen({
                               key={report.id}
                               plate={report.plate}
                               disabled={!device}
-                              onOpen={() => device && flyTo(device)}
+                              onOpen={() =>
+                                device &&
+                                flyTo(device, { is: "case", id: report.id })
+                              }
                               lead={
                                 <ReasonTile reason={report.reason} size="md" />
                               }
@@ -5639,14 +5887,7 @@ function ControlScreen({
                 maxHeight: `calc(100% - var(--dock) - ${panelTop + (touch ? CONTROLS_BAND_TOUCH : CONTROLS_BAND) + 2 * GUTTER}px)`,
               }}
             >
-              <DevicePanel
-                style={styleOf(picked.provider)}
-                reasonColor={styleOf(reportOf(picked)?.reason ?? "").color}
-                device={picked}
-                report={reportOf(picked)}
-                breach={breachOf(picked)}
-                onClose={() => setPicked(null)}
-              />
+              {card}
             </div>
           ) : null}
 
@@ -5777,7 +6018,7 @@ function ControlScreen({
                 showCount={false}
                 settings={caseView.settings}
                 total={cases.length}
-                whole={REPORTS.length}
+                whole={book.length}
                 unit="case"
                 active={caseNarrowed.length}
                 onClear={clearCases}
@@ -5937,7 +6178,13 @@ function ControlScreen({
                                   <TableRow
                                     key={report.id}
                                     data-plate={report.plate}
-                                    onClick={() => device && flyTo(device)}
+                                    onClick={() =>
+                                      device &&
+                                      flyTo(device, {
+                                        is: "case",
+                                        id: report.id,
+                                      })
+                                    }
                                     className={cn(
                                       device && "cursor-pointer",
                                       on && "bg-primary/10 hover:bg-primary/10",
@@ -6163,7 +6410,7 @@ function ControlScreen({
                             ? null
                             : pile.rows.map((device) => {
                                 const style = styleOf(device.provider);
-                                const report = reportOf(device);
+                                const report = reportFor(device);
                                 const zone = breachOf(device);
                                 const battery = batteryOf(device);
                                 const on = picked?.plate === device.plate;
@@ -6469,6 +6716,11 @@ function DevicePanel({
   reasonColor,
   report,
   breach,
+  face,
+  shown,
+  onFace,
+  onFile,
+  onSettle,
   onClose,
 }: {
   device: Device;
@@ -6477,11 +6729,45 @@ function DevicePanel({
   reasonColor: string;
   report: Report | null;
   breach: string | null;
+  face: Face;
+  /** The case the case face is showing: not always this vehicle's latest. */
+  shown: Report | null;
+  onFace: (next: Face) => void;
+  /** Files the report and answers with its case number. */
+  onFile: (draft: ReportDraft) => string;
+  onSettle: (
+    id: string,
+    status: "Resolved" | "Rejected",
+    outcome: ReportOutcome,
+    note: string,
+  ) => void;
   onClose: () => void;
 }) {
   const [street, setStreet] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const details = React.useId();
+  /* What just happened, for somebody who cannot see the face turn. */
+  const [said, setSaid] = React.useState("");
+  /*
+   * Coming back from the form puts the reader where they left.
+   *
+   * Only when they came back by the form's own Back or Cancel: the face also
+   * returns to the card when another vehicle is picked on the map or in the
+   * table, and taking the focus then would pull it out of the table from
+   * under the hand that is in it.
+   */
+  const action = React.useRef<HTMLButtonElement | null>(null);
+  const returning = React.useRef(false);
+  React.useEffect(() => {
+    if (face.is !== "card" || !returning.current) return;
+    returning.current = false;
+    action.current?.focus({ preventScroll: true });
+  }, [face.is]);
+  const back = () => {
+    returning.current = true;
+    onFace(CARD);
+  };
+  const openCase = report?.status === "Open report" ? report : null;
   /*
    * Opening the drawer brings it into view.
    *
@@ -6554,265 +6840,1084 @@ function DevicePanel({
        */
       className="border-border bg-card text-card-foreground relative flex min-h-0 w-full flex-1 flex-col"
     >
-      {/* The picture, and the only two controls that ride on it. */}
-      {/*
-       * Everything above the actions scrolls; the actions do not.
-       *
-       * The panel is as tall as the map lets it be, and on a short window
-       * that is less than the card wants. Scrolling the whole card put
-       * `Report device` below the fold, which is the one control somebody
-       * opened the vehicle to press. So the foot is pinned and the reading
-       * above it gives way instead.
-       */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {/*
-         * The picture, shorter than the card used to draw it.
-         *
-         * 216 is right for a card that has a whole column to stand in. On the
-         * map the panel has the height between the gutter and the stepper,
-         * and every pixel the photograph takes there is a pixel off the
-         * bottom of the card -- which is where `Report device` is. A picture
-         * of the model is for recognising a vehicle, not for studying it, and
-         * it does that job at 150 just as well.
-         *
-         * And it is the first thing to give way. In a short frame -- the
-         * docs page draws this block 760px tall -- the card has less room
-         * than it wants, and what should be lost to that is picture, not the
-         * battery reading under it. So the photograph may shrink to a strip
-         * before anything scrolls. The Street View face is words and a link,
-         * which a strip would cut in half, so that one holds its height.
-         */}
-        <div
-          className={cn(
-            "bg-muted relative h-[150px] overflow-hidden",
-            street ? "shrink-0" : "min-h-16 shrink",
-          )}
-        >
-          {street ? (
-            /*
-             * The panorama is not embedded: the Maps Embed API is not enabled
-             * on the key this project uses. Rather than draw a frame that
-             * cannot load, the card says where the vehicle is and hands the
-             * reader to Google, which costs no key and no quota. The link
-             * carries a coordinate and nothing else.
-             */
-            <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
-              <PersonStanding
-                aria-hidden
-                className="text-primary mb-1 size-10"
-                strokeWidth={1.4}
-              />
-              <span className="font-mono text-sm font-medium">
-                {device.position[1].toFixed(5)}, {device.position[0].toFixed(5)}
-              </span>
-              <span className="text-muted-foreground text-sm">{CITY}</span>
-              <a
-                href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${device.position[1]}%2C${device.position[0]}`}
-                target="_blank"
-                rel="noreferrer"
-                className="bg-foreground text-background focus-visible:ring-ring pointer-coarse:min-h-11 mt-3 inline-flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
-              >
-                Open in Google Maps
-                <ExternalLink className="size-4 shrink-0" aria-hidden />
-              </a>
-            </div>
-          ) : photo ? (
-            <img
-              src={photo}
-              onError={() => setMissing(photo)}
-              alt={`${device.provider} ${device.type}`}
-              draggable={false}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            /* No photograph for this pairing, so the glyph says the true thing
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      {face.is === "report" ? (
+        <ReportForm
+          key={device.plate}
+          device={device}
+          style={style}
+          breach={breach}
+          onBack={back}
+          onClose={onClose}
+          onSend={(draft) => {
+            const id = onFile(draft);
+            setSaid(`Report ${id} sent to ${device.provider}.`);
+          }}
+        />
+      ) : face.is === "case" && shown ? (
+        <CaseFace
+          key={shown.id}
+          report={shown}
+          device={device}
+          style={style}
+          breach={breach}
+          /* A vehicle with a case open cannot be reported again: the case
+             that exists is the way on. */
+          canReport={openCase === null}
+          fresh={face.fresh === true}
+          onBack={back}
+          onClose={onClose}
+          onSettle={(status, outcome, note) => {
+            onSettle(shown.id, status, outcome, note);
+            setSaid(
+              status === "Resolved"
+                ? `Report ${shown.id} resolved.`
+                : `Report ${shown.id} rejected.`,
+            );
+          }}
+          onReportAgain={() => onFace({ is: "report" })}
+        />
+      ) : (
+        <>
+          {/* The picture, and the only two controls that ride on it. */}
+          {/*
+           * Everything above the actions scrolls; the actions do not.
+           *
+           * The panel is as tall as the map lets it be, and on a short window
+           * that is less than the card wants. Scrolling the whole card put
+           * `Report device` below the fold, which is the one control somebody
+           * opened the vehicle to press. So the foot is pinned and the reading
+           * above it gives way instead.
+           */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            {/*
+             * The picture, shorter than the card used to draw it.
+             *
+             * 216 is right for a card that has a whole column to stand in. On the
+             * map the panel has the height between the gutter and the stepper,
+             * and every pixel the photograph takes there is a pixel off the
+             * bottom of the card -- which is where `Report device` is. A picture
+             * of the model is for recognising a vehicle, not for studying it, and
+             * it does that job at 150 just as well.
+             *
+             * And it is the first thing to give way. In a short frame -- the
+             * docs page draws this block 760px tall -- the card has less room
+             * than it wants, and what should be lost to that is picture, not the
+             * battery reading under it. So the photograph may shrink to a strip
+             * before anything scrolls. The Street View face is words and a link,
+             * which a strip would cut in half, so that one holds its height.
+             */}
+            <div
+              className={cn(
+                "bg-muted relative h-[150px] overflow-hidden",
+                street ? "shrink-0" : "min-h-16 shrink",
+              )}
+            >
+              {street ? (
+                /*
+                 * The panorama is not embedded: the Maps Embed API is not enabled
+                 * on the key this project uses. Rather than draw a frame that
+                 * cannot load, the card says where the vehicle is and hands the
+                 * reader to Google, which costs no key and no quota. The link
+                 * carries a coordinate and nothing else.
+                 */
+                <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center">
+                  <PersonStanding
+                    aria-hidden
+                    className="text-primary mb-1 size-10"
+                    strokeWidth={1.4}
+                  />
+                  <span className="font-mono text-sm font-medium">
+                    {device.position[1].toFixed(5)},{" "}
+                    {device.position[0].toFixed(5)}
+                  </span>
+                  <span className="text-muted-foreground text-sm">{CITY}</span>
+                  <a
+                    href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${device.position[1]}%2C${device.position[0]}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="bg-foreground text-background focus-visible:ring-ring pointer-coarse:min-h-11 mt-3 inline-flex max-w-full items-center gap-2 rounded-full px-4 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+                  >
+                    Open in Google Maps
+                    <ExternalLink className="size-4 shrink-0" aria-hidden />
+                  </a>
+                </div>
+              ) : photo ? (
+                <img
+                  src={photo}
+                  onError={() => setMissing(photo)}
+                  alt={`${device.provider} ${device.type}`}
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                /* No photograph for this pairing, so the glyph says the true thing
              rather than a near-enough picture of somebody else's vehicle. */
-            <span className="flex h-full items-center justify-center">
-              <Icon
-                className="text-muted-foreground/70 size-20"
-                strokeWidth={1.1}
-              />
-            </span>
-          )}
-          {/* The prototype's fade, so the picture hands over to the card
+                <span className="flex h-full items-center justify-center">
+                  <Icon
+                    className="text-muted-foreground/70 size-20"
+                    strokeWidth={1.1}
+                  />
+                </span>
+              )}
+              {/* The prototype's fade, so the picture hands over to the card
             rather than stopping at a line. */}
-          <span
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(180deg, rgba(0,0,0,.1), transparent 25%, transparent 84%, var(--card) 100%)",
+                }}
+              />
+              {/*
+               * The position, copyable from the picture.
+               *
+               * It is already in the drawer, two clicks down, and in the row's
+               * action column. But the coordinate is what somebody reads out on
+               * the phone to the operator or pastes into a message, and this is
+               * the moment they are looking at the vehicle. The drawer keeps its
+               * copy for the reader who is working through the details; this one
+               * is for the reader who opened the card to get one thing.
+               */}
+              <MediaCopyButton
+                value={`${device.position[1].toFixed(5)}, ${device.position[0].toFixed(5)}`}
+                label={`Copy ${device.plate}'s position`}
+                className="left-4"
+              />
+              <MediaButton
+                icon={PersonStanding}
+                label={street ? "Show the photograph" : "Street View"}
+                pressed={street}
+                onClick={() => setStreet((on) => !on)}
+                /* One button and a gap along: 36 + 8, or 44 + 8 where the
+               buttons are a thumb's size. */
+                className="left-15 pointer-coarse:left-17"
+              />
+              <MediaButton
+                icon={X}
+                label={`Close ${device.plate}`}
+                onClick={onClose}
+                className="right-4"
+              />
+            </div>
+
+            {/* Who it is. The plate is the biggest thing on the card because it is
+          what a dispatcher says out loud. */}
+            <header className="flex items-center gap-3 px-4 pt-2 pb-3">
+              <OperatorBadge
+                color={style.color}
+                logo={style.logo}
+                logoKind={style.logoKind}
+                size={42}
+              />
+              {/*
+               * The plate, and nothing under it.
+               *
+               * "Voi &middot; Scooter" was two facts the card had already given:
+               * the operator is the logo in the badge to its left, and the type
+               * is the vehicle in the photograph above it. A caption naming what
+               * is in the picture is the oldest redundancy there is, and this
+               * one cost a line of a panel whose scarcest thing is height --
+               * the photo is the first thing cut when the card is long.
+               */}
+              <div className="min-w-0 flex-1">
+                <h2 className="flex items-center gap-0.5 text-lg leading-6 font-semibold tracking-tight">
+                  <span className="truncate">{device.plate}</span>
+                  <CopyButton
+                    size="icon"
+                    className="pointer-coarse:size-11"
+                    value={device.plate}
+                    label={`Copy ${device.plate}`}
+                  />
+                </h2>
+              </div>
+            </header>
+
+            {/* The one state worth saying in colour, and how long it has been so. */}
+            <div
+              className={cn(
+                "text-foreground mx-4 flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold",
+                tone.wash,
+              )}
+            >
+              <Signal
+                aria-hidden
+                className={cn("size-5 shrink-0", tone.ink)}
+                strokeWidth={2}
+              />
+              <span className="truncate">{device.status}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap">
+                <span
+                  aria-hidden
+                  className={cn("size-1.5 rounded-full bg-current", tone.ink)}
+                />
+                {agoLabel(device.since)}
+              </span>
+            </div>
+
+            <dl className="px-4 py-2">
+              {breach
+                ? reading(
+                    Shield,
+                    "Regulation",
+                    <span className="text-destructive-ink">{breach}</span>,
+                  )
+                : null}
+              {report
+                ? reading(
+                    Flag,
+                    "Reported",
+                    /* The reading is also the way to the case, closed or open:
+                   the foot of the card only goes to one that is open. The
+                   ring is drawn inside, because the cell clips; and the
+                   nudge to the edge is a transform, because a negative
+                   margin takes its 8px out of the reason's own width. */
+                    <button
+                      type="button"
+                      aria-label={`${report.reason}, view report ${report.id}`}
+                      onClick={() => onFace({ is: "case", id: report.id })}
+                      className="hover:bg-muted focus-visible:ring-ring pointer-coarse:min-h-11 ml-auto flex min-h-9 max-w-full translate-x-2 items-center gap-1.5 rounded-lg px-2 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                    >
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: reasonColor }}
+                      />
+                      <span className="truncate">{report.reason}</span>
+                      <ChevronRight
+                        aria-hidden
+                        className="text-muted-foreground size-4 shrink-0"
+                      />
+                    </button>,
+                  )
+                : null}
+              {reading(Battery, "Battery", <BatteryBar percent={battery} />)}
+              {reading(Activity, "Last event", eventLabel(device.event))}
+            </dl>
+
+            {/* The drawer: the things you want once you are already looking, and
+          not before. */}
+            <dl
+              ref={drawer}
+              id={details}
+              hidden={!open}
+              className="border-border bg-muted/40 border-t px-4 py-2"
+            >
+              {pair("Status changed", `${sinceLabel(device.since)} ago`)}
+              {pair(
+                "Event type",
+                <span className="font-mono text-xs">{device.event}</span>,
+              )}
+              {pair("Operator", device.provider)}
+              {pair(
+                "Position",
+                <span className="inline-flex items-center gap-1">
+                  <span className="font-mono text-xs">
+                    {device.position[1].toFixed(5)},{" "}
+                    {device.position[0].toFixed(5)}
+                  </span>
+                  <CopyButton
+                    size="icon"
+                    className="pointer-coarse:size-11"
+                    value={`${device.position[1]}, ${device.position[0]}`}
+                    label="Copy the position"
+                  />
+                </span>,
+              )}
+            </dl>
+          </div>
+
+          <footer className="border-border flex shrink-0 items-center justify-between border-t p-4">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={details}
+              onClick={() => setOpen((on) => !on)}
+              className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring -ml-2.5 flex h-11 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              Details
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-[18px] transition-transform",
+                  open && "rotate-180",
+                )}
+              />
+            </button>
+            {/*
+             * One action, and it is never a dead end.
+             *
+             * A vehicle with a case open cannot be reported a second time, and
+             * the button does not go grey to say so: it becomes the way to the
+             * case that is already there.
+             */}
+            <button
+              ref={action}
+              type="button"
+              onClick={() =>
+                onFace(
+                  openCase ? { is: "case", id: openCase.id } : { is: "report" },
+                )
+              }
+              className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring flex h-11 min-w-44 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <Flag aria-hidden className="size-[18px]" />
+              {openCase ? "View report" : "Report device"}
+            </button>
+          </footer>
+        </>
+      )}
+    </article>
+  );
+}
+
+/** The bar the form and the case share: back to the card, a name, close. */
+function FaceHead({
+  title,
+  plate,
+  onBack,
+  onClose,
+}: {
+  title: string;
+  plate: string;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  /* The face has just replaced what the reader was looking at, so the
+     reading starts at its name. */
+  const heading = React.useRef<HTMLHeadingElement | null>(null);
+  React.useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <header className="border-border flex shrink-0 items-center gap-1 border-b p-2">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 shrink-0"
+        aria-label={`Back to ${plate}`}
+        onClick={onBack}
+      >
+        <ArrowLeft />
+      </Button>
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight outline-none"
+      >
+        {title}
+      </h2>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 shrink-0"
+        aria-label={`Close ${plate}`}
+        onClick={onClose}
+      >
+        <X />
+      </Button>
+    </header>
+  );
+}
+
+/** The vehicle a face is about, in one line and a caption. */
+function FaceVehicle({
+  device,
+  style,
+  breach,
+}: {
+  device: Device;
+  style: CategoryStyle;
+  breach: string | null;
+}) {
+  return (
+    <div className="bg-muted/50 flex items-center gap-3 rounded-lg p-3">
+      <OperatorBadge
+        color={style.color}
+        logo={style.logo}
+        logoKind={style.logoKind}
+        size={32}
+      />
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">{device.plate}</p>
+        <p className="text-muted-foreground truncate text-xs">
+          {device.provider} · <span className="capitalize">{device.type}</span>
+          {breach ? ` · ${breach}` : ""}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** A question with one answer, as rows a thumb can hit. */
+function ChoiceRows<T extends string>({
+  labelledBy,
+  describedBy,
+  value,
+  onChange,
+  options,
+  lead,
+  invalid,
+  groupRef,
+}: {
+  labelledBy: string;
+  describedBy?: string;
+  value: T | "";
+  onChange: (next: T) => void;
+  options: readonly T[];
+  lead?: (option: T) => React.ReactNode;
+  invalid?: boolean;
+  groupRef?: React.Ref<HTMLDivElement>;
+}) {
+  return (
+    <RadioGroup
+      ref={groupRef}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      aria-required
+      aria-invalid={invalid || undefined}
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+      className="gap-0"
+    >
+      {options.map((option) => (
+        <label
+          key={option}
+          className="hover:bg-muted/60 -mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm"
+        >
+          <RadioGroupItem value={option} />
+          {lead?.(option)}
+          <span className="min-w-0 flex-1 truncate">{option}</span>
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** How many photographs one report can carry. */
+const PHOTO_LIMIT = 5;
+
+/**
+ * The report form.
+ *
+ * Three questions, because the vehicle answers the rest: who runs it, what
+ * it is and where it stands all come from the thing that was picked. Nobody
+ * types an operator's address into this.
+ *
+ * It stands where the card stood rather than in a dialog over the screen, so
+ * the vehicle stays in view on the map while somebody says what is wrong
+ * with it -- which on a phone, in the street, is the vehicle in front of them.
+ */
+function ReportForm({
+  device,
+  style,
+  breach,
+  onBack,
+  onClose,
+  onSend,
+}: {
+  device: Device;
+  style: CategoryStyle;
+  breach: string | null;
+  onBack: () => void;
+  onClose: () => void;
+  onSend: (draft: ReportDraft) => void;
+}) {
+  const [reason, setReason] = React.useState<ReportReason | "">("");
+  const [comment, setComment] = React.useState("");
+  const [photos, setPhotos] = React.useState<string[]>([]);
+  const [tried, setTried] = React.useState(false);
+  const [sending, setSending] = React.useState(false);
+  const id = React.useId();
+  const file = React.useRef<HTMLInputElement | null>(null);
+  const group = React.useRef<HTMLDivElement | null>(null);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  /* A photograph that is picked and then not sent is a blob nobody will
+     ever ask for again. The ones that are sent belong to the case. */
+  const held = React.useRef<string[]>([]);
+  held.current = photos;
+  const sent = React.useRef(false);
+  React.useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      if (!sent.current)
+        held.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
+
+  const missing = tried && !reason;
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setTried(true);
+    if (!reason) {
+      group.current
+        ?.querySelector<HTMLElement>('[role="radio"]')
+        ?.focus({ preventScroll: false });
+      return;
+    }
+    setSending(true);
+    /* Stands in for the round trip, so the pending state is a screen
+       somebody has seen rather than one that only exists in production. */
+    timer.current = setTimeout(() => {
+      sent.current = true;
+      onSend({ reason, comment: comment.trim(), photos });
+    }, 600);
+  };
+
+  return (
+    <form
+      data-slot="control-report-form"
+      onSubmit={submit}
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <FaceHead
+        title="Report device"
+        plate={device.plate}
+        onBack={onBack}
+        onClose={onClose}
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        <FaceVehicle device={device} style={style} breach={breach} />
+
+        {/*
+         * The error stands under the question, not under the answers.
+         *
+         * The panel is short on a desk and the six rows run past its fold,
+         * so a message below them is one the reader has to scroll to find
+         * out why nothing was sent. And the field is not marked invalid as a
+         * whole: that turns all six answers red, which reads as six wrong
+         * answers rather than one missing.
+         */}
+        <Field className="gap-1">
+          <FieldTitle id={`${id}-reason`}>What is wrong?</FieldTitle>
+          {missing ? (
+            <FieldError id={`${id}-reason-error`}>Choose a reason.</FieldError>
+          ) : null}
+          <ChoiceRows
+            groupRef={group}
+            labelledBy={`${id}-reason`}
+            describedBy={missing ? `${id}-reason-error` : undefined}
+            value={reason}
+            onChange={setReason}
+            options={REPORT_REASONS}
+            invalid={missing}
+            /* The glyph the map draws this reason with, so the answer and
+               the mark it will become are the same thing to the eye. */
+            lead={(option) => <ReasonTile reason={option} size="sm" />}
+          />
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor={`${id}-comment`}>Comment (optional)</FieldLabel>
+          <Textarea
+            id={`${id}-comment`}
+            rows={3}
+            maxLength={500}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            aria-describedby={`${id}-comment-help`}
+          />
+          <FieldDescription id={`${id}-comment-help`}>
+            {device.provider} reads this in the e-mail.
+          </FieldDescription>
+        </Field>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Photo (optional)</span>
+          {photos.length ? (
+            <ul className="flex flex-wrap gap-3 pt-2">
+              {photos.map((url, index) => (
+                <li key={url} className="relative">
+                  <img
+                    src={url}
+                    alt={`Photo ${index + 1} of ${photos.length}`}
+                    className="border-border size-16 rounded-lg border object-cover"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    /* 28px to look at and 44 to hit: the reach is a
+                       pseudo-element, so the thumbnail keeps its corner. */
+                    className="bg-card absolute -top-2 -right-2 size-7 rounded-full before:absolute before:-inset-2"
+                    aria-label={`Remove photo ${index + 1}`}
+                    onClick={() => {
+                      URL.revokeObjectURL(url);
+                      setPhotos((all) => all.filter((other) => other !== url));
+                    }}
+                  >
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <input
+            ref={file}
+            type="file"
+            accept="image/*"
+            /* The rear camera on a phone, the file picker on a desk. */
+            capture="environment"
+            multiple
+            className="sr-only"
+            tabIndex={-1}
             aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(0,0,0,.1), transparent 25%, transparent 84%, var(--card) 100%)",
+            onChange={(event) => {
+              const picked = [...(event.target.files ?? [])].map((one) =>
+                URL.createObjectURL(one),
+              );
+              setPhotos((all) => {
+                const kept = [...all, ...picked];
+                kept
+                  .slice(PHOTO_LIMIT)
+                  .forEach((url) => URL.revokeObjectURL(url));
+                return kept.slice(0, PHOTO_LIMIT);
+              });
+              event.target.value = "";
             }}
           />
-          {/*
-           * The position, copyable from the picture.
-           *
-           * It is already in the drawer, two clicks down, and in the row's
-           * action column. But the coordinate is what somebody reads out on
-           * the phone to the operator or pastes into a message, and this is
-           * the moment they are looking at the vehicle. The drawer keeps its
-           * copy for the reader who is working through the details; this one
-           * is for the reader who opened the card to get one thing.
-           */}
-          <MediaCopyButton
-            value={`${device.position[1].toFixed(5)}, ${device.position[0].toFixed(5)}`}
-            label={`Copy ${device.plate}'s position`}
-            className="left-4"
-          />
-          <MediaButton
-            icon={PersonStanding}
-            label={street ? "Show the photograph" : "Street View"}
-            pressed={street}
-            onClick={() => setStreet((on) => !on)}
-            /* One button and a gap along: 36 + 8, or 44 + 8 where the
-               buttons are a thumb's size. */
-            className="left-15 pointer-coarse:left-17"
-          />
-          <MediaButton
-            icon={X}
-            label={`Close ${device.plate}`}
-            onClick={onClose}
-            className="right-4"
-          />
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 self-start"
+            disabled={photos.length >= PHOTO_LIMIT}
+            onClick={() => file.current?.click()}
+          >
+            <Camera data-icon="inline-start" />
+            {photos.length >= PHOTO_LIMIT
+              ? `${PHOTO_LIMIT} of ${PHOTO_LIMIT} photos`
+              : photos.length
+                ? "Add another photo"
+                : "Add a photo"}
+          </Button>
         </div>
-
-        {/* Who it is. The plate is the biggest thing on the card because it is
-          what a dispatcher says out loud. */}
-        <header className="flex items-center gap-3 px-4 pt-2 pb-3">
-          <OperatorBadge
-            color={style.color}
-            logo={style.logo}
-            logoKind={style.logoKind}
-            size={42}
-          />
-          {/*
-           * The plate, and nothing under it.
-           *
-           * "Voi &middot; Scooter" was two facts the card had already given:
-           * the operator is the logo in the badge to its left, and the type
-           * is the vehicle in the photograph above it. A caption naming what
-           * is in the picture is the oldest redundancy there is, and this
-           * one cost a line of a panel whose scarcest thing is height --
-           * the photo is the first thing cut when the card is long.
-           */}
-          <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-0.5 text-lg leading-6 font-semibold tracking-tight">
-              <span className="truncate">{device.plate}</span>
-              <CopyButton
-                size="icon"
-                className="pointer-coarse:size-11"
-                value={device.plate}
-                label={`Copy ${device.plate}`}
-              />
-            </h2>
-          </div>
-        </header>
-
-        {/* The one state worth saying in colour, and how long it has been so. */}
-        <div
-          className={cn(
-            "text-foreground mx-4 flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold",
-            tone.wash,
-          )}
-        >
-          <Signal
-            aria-hidden
-            className={cn("size-5 shrink-0", tone.ink)}
-            strokeWidth={2}
-          />
-          <span className="truncate">{device.status}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-medium whitespace-nowrap">
-            <span
-              aria-hidden
-              className={cn("size-1.5 rounded-full bg-current", tone.ink)}
-            />
-            {agoLabel(device.since)}
-          </span>
-        </div>
-
-        <dl className="px-4 py-2">
-          {breach
-            ? reading(
-                Shield,
-                "Regulation",
-                <span className="text-destructive-ink">{breach}</span>,
-              )
-            : null}
-          {report
-            ? reading(
-                Flag,
-                "Reported",
-                <span className="flex items-center justify-end gap-1.5">
-                  <span
-                    aria-hidden
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: reasonColor }}
-                  />
-                  <span className="truncate">{report.reason}</span>
-                </span>,
-              )
-            : null}
-          {reading(Battery, "Battery", <BatteryBar percent={battery} />)}
-          {reading(Activity, "Last event", eventLabel(device.event))}
-        </dl>
-
-        {/* The drawer: the things you want once you are already looking, and
-          not before. */}
-        <dl
-          ref={drawer}
-          id={details}
-          hidden={!open}
-          className="border-border bg-muted/40 border-t px-4 py-2"
-        >
-          {pair("Status changed", `${sinceLabel(device.since)} ago`)}
-          {pair(
-            "Event type",
-            <span className="font-mono text-xs">{device.event}</span>,
-          )}
-          {pair("Operator", device.provider)}
-          {pair(
-            "Position",
-            <span className="inline-flex items-center gap-1">
-              <span className="font-mono text-xs">
-                {device.position[1].toFixed(5)}, {device.position[0].toFixed(5)}
-              </span>
-              <CopyButton
-                size="icon"
-                className="pointer-coarse:size-11"
-                value={`${device.position[1]}, ${device.position[0]}`}
-                label="Copy the position"
-              />
-            </span>,
-          )}
-        </dl>
       </div>
 
-      <footer className="border-border flex shrink-0 items-center justify-between border-t p-4">
-        <button
+      <footer className="border-border flex shrink-0 items-center gap-2 border-t p-4">
+        <Button
           type="button"
-          aria-expanded={open}
-          aria-controls={details}
-          onClick={() => setOpen((on) => !on)}
-          className="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring -ml-2.5 flex h-11 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          variant="outline"
+          className="h-11 flex-1"
+          onClick={onBack}
         >
-          Details
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "size-[18px] transition-transform",
-              open && "rotate-180",
-            )}
-          />
-        </button>
-        <button
-          type="button"
-          className="bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-ring flex h-11 min-w-44 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <Flag aria-hidden className="size-[18px]" />
-          Report device
-        </button>
+          Cancel
+        </Button>
+        <Button type="submit" className="h-11 flex-1" disabled={sending}>
+          {sending ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Send data-icon="inline-start" />
+          )}
+          {sending ? "Sending" : `Send to ${device.provider}`}
+        </Button>
       </footer>
-    </article>
+    </form>
+  );
+}
+
+/**
+ * One case: what it is, what happened to it, and what can be done.
+ *
+ * The same content whichever way it was reached -- the card's own reading,
+ * the foot of the card, or a row of the case list. The actions ask once, in
+ * place of the reading, and then act: closing a case is one decision and it
+ * gets the whole face to be made in.
+ */
+function CaseFace({
+  report,
+  device,
+  style,
+  breach,
+  canReport,
+  fresh,
+  onBack,
+  onClose,
+  onSettle,
+  onReportAgain,
+}: {
+  report: Report;
+  device: Device;
+  style: CategoryStyle;
+  breach: string | null;
+  canReport: boolean;
+  /** Whether the one looking is the one who sent it, a moment ago. */
+  fresh: boolean;
+  onBack: () => void;
+  onClose: () => void;
+  onSettle: (
+    status: "Resolved" | "Rejected",
+    outcome: ReportOutcome,
+    note: string,
+  ) => void;
+  onReportAgain: () => void;
+}) {
+  const [mode, setMode] = React.useState<"view" | "resolve" | "reject">("view");
+  /*
+   * Whether closing the case is on offer yet.
+   *
+   * Sending a report and closing it are two jobs, usually two people's and
+   * always two moments: the one who reports a scooter across a ramp is not,
+   * in the same breath, the one who finds it moved. So the case somebody has
+   * just sent ends on Done, and says who it is waiting for. Closing it is
+   * still one press away -- sometimes it is the same person, back from the
+   * street -- but it is asked for, not offered. A case opened any other way
+   * is being opened by somebody who came to deal with it, and has the two
+   * answers under their thumb.
+   */
+  const [acting, setActing] = React.useState(!fresh);
+  const resolveButton = React.useRef<HTMLButtonElement | null>(null);
+  const asked = React.useRef(false);
+  React.useEffect(() => {
+    /* The button that was pressed has gone; the one it stood for takes the
+       focus, so a keyboard is not dropped at the top of the page. */
+    if (!acting || !asked.current) return;
+    asked.current = false;
+    resolveButton.current?.focus({ preventScroll: true });
+  }, [acting]);
+  const [outcome, setOutcome] = React.useState<ReportOutcome | "">("");
+  const [note, setNote] = React.useState("");
+  const [tried, setTried] = React.useState(false);
+  const id = React.useId();
+  const group = React.useRef<HTMLDivElement | null>(null);
+  const open = report.status === "Open report";
+  const OriginIcon = ORIGIN_ICON[report.origin] ?? UserRound;
+  const missing = tried && mode === "resolve" && !outcome;
+
+  const leave = () => {
+    setMode("view");
+    setOutcome("");
+    setNote("");
+    setTried(false);
+  };
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setTried(true);
+    if (mode === "resolve") {
+      if (!outcome) {
+        group.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+        return;
+      }
+      onSettle("Resolved", outcome, note.trim());
+    }
+    if (mode === "reject")
+      onSettle("Rejected", "Not an infringement", note.trim());
+    leave();
+  };
+
+  const status = (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusBadge tone={REPORT_TONE[report.status]}>
+        {report.status}
+      </StatusBadge>
+      <span className="text-muted-foreground text-sm">
+        {open
+          ? report.since < 1
+            ? "Opened just now"
+            : `Open for ${sinceLabel(report.since)}`
+          : `Closed ${agoLabel(report.closed ?? 0)}`}
+      </span>
+    </div>
+  );
+
+  const what = (
+    <div className="flex items-center gap-3">
+      <ReasonTile reason={report.reason} size="md" />
+      <p className="min-w-0 text-base leading-6 font-semibold tracking-tight">
+        {report.reason}
+      </p>
+    </div>
+  );
+
+  if (mode !== "view")
+    return (
+      <form
+        data-slot="control-case-form"
+        onSubmit={submit}
+        noValidate
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <FaceHead
+          title={
+            mode === "resolve" ? `Resolve ${report.id}` : `Reject ${report.id}`
+          }
+          plate={device.plate}
+          onBack={leave}
+          onClose={onClose}
+        />
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          {what}
+          {mode === "resolve" ? (
+            <Field className="gap-1">
+              <FieldTitle id={`${id}-outcome`}>How did it end?</FieldTitle>
+              {missing ? (
+                <FieldError id={`${id}-outcome-error`}>
+                  Choose how it ended.
+                </FieldError>
+              ) : null}
+              <ChoiceRows
+                groupRef={group}
+                labelledBy={`${id}-outcome`}
+                describedBy={missing ? `${id}-outcome-error` : undefined}
+                value={outcome}
+                onChange={setOutcome}
+                options={RESOLUTIONS}
+                invalid={missing}
+              />
+            </Field>
+          ) : (
+            <p className="text-sm">
+              Reject this report? It closes as not an infringement and stays in
+              the history.
+            </p>
+          )}
+          <Field>
+            <FieldLabel htmlFor={`${id}-note`}>Comment (optional)</FieldLabel>
+            <Textarea
+              id={`${id}-note`}
+              rows={3}
+              maxLength={500}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </Field>
+        </div>
+        <footer className="border-border flex shrink-0 items-center gap-2 border-t p-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 flex-1"
+            onClick={leave}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant={mode === "reject" ? "destructive" : "default"}
+            className="h-11 flex-1"
+          >
+            {mode === "resolve" ? "Mark resolved" : "Reject report"}
+          </Button>
+        </footer>
+      </form>
+    );
+
+  const line = (label: string, value: React.ReactNode) => (
+    <div className="flex min-h-9 items-center justify-between gap-3 text-sm">
+      <dt className="text-muted-foreground shrink-0">{label}</dt>
+      <dd className="flex min-w-0 items-center justify-end gap-1.5 text-right font-medium">
+        {value}
+      </dd>
+    </div>
+  );
+
+  return (
+    <div data-slot="control-case" className="flex min-h-0 flex-1 flex-col">
+      <FaceHead
+        title={`Report ${report.id}`}
+        plate={device.plate}
+        onBack={onBack}
+        onClose={onClose}
+      />
+      {/*
+       * The reading scrolls, and has nothing in it to tab to.
+       *
+       * The form's body is full of controls, so a keyboard reaches its far
+       * end by walking them. This one is words and a timeline: without a
+       * stop of its own the arrow keys have nowhere to land and the history
+       * under the fold is for mouse users only.
+       */}
+      <div
+        tabIndex={0}
+        role="group"
+        aria-label={`Report ${report.id}, details`}
+        className="focus-visible:ring-ring flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      >
+        {fresh && open ? (
+          <p className="bg-success/15 flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold">
+            <CircleCheck
+              aria-hidden
+              className="text-success-ink size-5 shrink-0"
+              strokeWidth={2}
+            />
+            Sent to {report.provider}
+          </p>
+        ) : null}
+        {status}
+        {what}
+
+        <dl>
+          {line(
+            "Operator",
+            <>
+              <OperatorBadge
+                color={style.color}
+                logo={style.logo}
+                logoKind={style.logoKind}
+                size={20}
+              />
+              <span className="truncate">{report.provider}</span>
+            </>,
+          )}
+          {line(
+            "Vehicle",
+            <span className="truncate">
+              <span className="capitalize">{report.type}</span> · {report.plate}
+            </span>,
+          )}
+          {line(
+            "Reported",
+            <>
+              <OriginIcon
+                aria-hidden
+                className="text-muted-foreground size-4 shrink-0"
+              />
+              <span className="truncate">
+                {agoLabel(report.since)} · {report.origin}
+              </span>
+            </>,
+          )}
+          {breach
+            ? line(
+                "Regulation",
+                <span className="text-destructive-ink truncate">{breach}</span>,
+              )
+            : null}
+        </dl>
+
+        {report.comment ? (
+          <blockquote className="border-border text-muted-foreground border-l-2 pl-3 text-sm">
+            {report.comment}
+          </blockquote>
+        ) : null}
+
+        {report.photos?.length ? (
+          <ul className="flex flex-wrap gap-2">
+            {report.photos.map((url, index) => (
+              <li key={url}>
+                <img
+                  src={url}
+                  alt={`Photo ${index + 1} of ${report.photos?.length ?? 0}`}
+                  className="border-border size-20 rounded-lg border object-cover"
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            No photo was attached.
+          </p>
+        )}
+
+        <section
+          aria-labelledby={`${id}-history`}
+          className="flex flex-col gap-2"
+        >
+          <h3 id={`${id}-history`} className="text-sm font-medium">
+            What happened
+          </h3>
+          {/* Newest first, so how the case stands is the first thing read. */}
+          <Timeline>
+            {open ? (
+              /* Whose move it is. An operator that reported its own
+                 vehicle is the one everybody is waiting for too. */
+              <TimelineItem
+                tone="warning"
+                title={`Waiting for ${report.provider}`}
+                time="Not answered yet"
+              />
+            ) : (
+              <TimelineItem
+                tone={REPORT_TONE[report.status]}
+                title={`${report.status} · ${report.outcome ?? ""}`}
+                time={agoLabel(report.closed ?? 0)}
+              >
+                {report.note ? (
+                  <span className="text-muted-foreground">{report.note}</span>
+                ) : null}
+              </TimelineItem>
+            )}
+            {/* An operator that reports its own vehicle has not been sent
+                anything: it already knows. */}
+            {report.origin === "Operator" ? null : (
+              <TimelineItem
+                tone="info"
+                title={`Sent to ${report.provider}`}
+                time={agoLabel(report.since)}
+              />
+            )}
+            <TimelineItem
+              title={ORIGIN_PHRASE[report.origin] ?? "Reported"}
+              time={agoLabel(report.since)}
+            />
+          </Timeline>
+        </section>
+      </div>
+
+      <footer className="border-border flex shrink-0 items-center gap-2 border-t p-4">
+        {open && !acting ? (
+          <>
+            <Button
+              variant="outline"
+              className="h-11 flex-1"
+              onClick={() => {
+                asked.current = true;
+                setActing(true);
+              }}
+            >
+              Update status
+            </Button>
+            <Button className="h-11 flex-1" onClick={onBack}>
+              Done
+            </Button>
+          </>
+        ) : open ? (
+          <>
+            <Button
+              variant="outline"
+              className="h-11 flex-1"
+              onClick={() => setMode("reject")}
+            >
+              Reject
+            </Button>
+            <Button
+              ref={resolveButton}
+              className="h-11 flex-1"
+              onClick={() => setMode("resolve")}
+            >
+              <Check data-icon="inline-start" />
+              Resolve
+            </Button>
+          </>
+        ) : canReport ? (
+          <>
+            <p className="text-muted-foreground min-w-0 flex-1 text-sm">
+              Closed. A new report opens a new case.
+            </p>
+            <Button
+              variant="outline"
+              className="h-11 shrink-0"
+              onClick={onReportAgain}
+            >
+              <Flag data-icon="inline-start" />
+              Report again
+            </Button>
+          </>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            Closed. This vehicle has a newer report open.
+          </p>
+        )}
+      </footer>
+    </div>
   );
 }
 
