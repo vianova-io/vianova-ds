@@ -243,6 +243,47 @@ test.describe("on a tablet", () => {
   });
 });
 
+test.describe("on a tablet-sized window, with a mouse", () => {
+  // No `hasTouch`: the width is a tablet's and the pointer is not a finger.
+  test.use({ viewport: TABLET });
+
+  const height = async (locator: Locator) => (await locator.boundingBox())!.height;
+
+  test("the arrangement is the tablet's and the sizes are the desktop's", async ({ page }) => {
+    const root = await open(page);
+    await expect(root).toHaveAttribute("data-layout", "tablet");
+    await root.locator("[data-slot=table] tbody tr").first().waitFor();
+
+    // The width chooses where things stand; the pointer chooses how big they
+    // are. A 44px tab strip under a mouse was a tablet's size in a window
+    // nobody was touching.
+    expect(await height(root.locator("[data-slot=tabs-list]"))).toBe(32);
+    expect(await height(root.getByRole("combobox", { name: /Search/ }))).toBeLessThan(40);
+  });
+
+  test("in the preview frame it fills the height, and the table keeps its share of it", async ({ page }) => {
+    // The frame route, not the docs page: there the block is a figure with a
+    // height of its own, and here it is given the whole viewport.
+    await page.goto("/workspace/control-workspace");
+    await settle(page);
+    const root = page.locator("[data-slot=control-workspace]");
+    const table = root.locator("[data-slot=table]").first();
+    await table.locator("tbody tr").first().waitFor();
+
+    expect(await height(root)).toBe(TABLET.height);
+    const dock = async () => (await height(root)) - (await table.boundingBox())!.y;
+    const before = await dock();
+    // A little under half the block, less the toolbar above the table.
+    expect(before).toBeGreaterThan(TABLET.height * 0.3);
+
+    await page.setViewportSize({ width: TABLET.width, height: TABLET.height + 240 });
+    await expect.poll(() => height(root)).toBe(TABLET.height + 240);
+    // 45% of 240px more window is 108px more table -- and none at all while
+    // the height was only read on the way in.
+    await expect.poll(dock).toBeGreaterThan(before + 80);
+  });
+});
+
 test.describe("on a desktop", () => {
   test.use({ viewport: DESKTOP });
 

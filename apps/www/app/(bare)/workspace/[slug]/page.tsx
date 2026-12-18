@@ -46,7 +46,19 @@ export default async function WorkspaceFramePage({
   const Demo = block.component;
 
   return (
-    <main className="min-h-dvh">
+    /*
+     * The block fills the frame, top to bottom.
+     *
+     * A block ships with a height of its own -- 75svh on a phone, 700px on a
+     * tablet -- because on a docs page it is a figure among paragraphs. Here
+     * it is the whole viewport of a device, and at its own height it stopped
+     * 200px short of a phone's foot and 324px short of a tablet's, which read
+     * as a layout that does not respond to height. An application gives the
+     * block the screen through `className`; this frame does the same from
+     * outside, for every block at once, and squares the corners a screen
+     * does not have.
+     */
+    <main className="h-dvh [&>*]:h-full! [&>*]:rounded-none! [&>*]:border-0!">
       {/* Before <Demo/>, so the flag is set by the time a map constructs. */}
       <EnableMapSnapshots />
       <React.Suspense fallback={null}>
