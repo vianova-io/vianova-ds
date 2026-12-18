@@ -7742,7 +7742,10 @@ function CaseFace({
         className="focus-visible:ring-ring flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       >
         {fresh && open ? (
-          <p className="bg-success/15 flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold">
+          <p
+            data-slot="control-case-sent"
+            className="bg-success/15 flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold"
+          >
             <CircleCheck
               aria-hidden
               className="text-success-ink size-5 shrink-0"

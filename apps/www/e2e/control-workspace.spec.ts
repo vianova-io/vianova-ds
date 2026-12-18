@@ -417,7 +417,11 @@ test.describe("on a desktop", () => {
     // Sending is not closing. The one who has just reported it is told who
     // it is waiting for and offered Done -- not Resolve and Reject, which
     // are somebody's next job and usually somebody else's.
-    await expect(card.getByText(/^Sent to /)).toBeVisible();
+    // The words stand twice, as the confirmation and as the first line of
+    // the history; it is the confirmation that is being asked about.
+    await expect(card.locator("[data-slot=control-case-sent]")).toHaveText(
+      /^Sent to /,
+    );
     await expect(card.getByText(/^Waiting for /)).toBeVisible();
     await expect(card.getByRole("button", { name: "Resolve" })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "Reject" })).toHaveCount(0);
