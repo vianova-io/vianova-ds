@@ -35,7 +35,9 @@ test("a checkbox menu stays open, so eight values take eight ticks and not eight
   // Three ticks without reopening. Before the default changed, the first tick
   // closed the menu and the second click landed on the map underneath.
   for (const name of ["Bolt", "Dott", "Lime"]) {
-    await menu.getByRole("menuitemcheckbox", { name: new RegExp(name) }).click();
+    await menu
+      .getByRole("menuitemcheckbox", { name: new RegExp(name) })
+      .click();
     await expect(menu).toBeVisible();
   }
 
@@ -65,7 +67,9 @@ test("a sibling filter opens on one click while another is open", async ({
   ).toHaveCount(0);
 });
 
-test("All is a row of its own, ticked when nothing else is", async ({ page }) => {
+test("All is a row of its own, ticked when nothing else is", async ({
+  page,
+}) => {
   await openBar(page);
 
   // Status opens with one value set, so All is not ticked and the trigger
@@ -135,4 +139,104 @@ test("the bar is reachable by keyboard, and the arrows move along it", async ({
   // leaves the bar rather than cycling inside it.
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Clear all" })).toBeFocused();
+});
+
+test("a trigger holding several values names one of them, and says all of them aloud", async ({
+  page,
+}) => {
+  await openBar(page);
+
+  // One value: the value itself, because there is room and it is the whole
+  // answer.
+  await expect(trigger(page, "Status")).toHaveAccessibleName("Status: New");
+
+  await trigger(page, "Operator").click();
+  const menu = page.getByRole("menu");
+  for (const name of ["Bolt", "Dott", "Lime"]) {
+    await menu
+      .getByRole("menuitemcheckbox", { name: new RegExp(name) })
+      .click();
+  }
+  await page.keyboard.press("Escape");
+
+  // Three values: the first and a tally. A trigger reading "3" is the thing
+  // Baymard found readers could not act on -- to learn WHICH three they had
+  // to open the menu, which is the work the trigger exists to save.
+  await expect(trigger(page, "Operator")).toContainText("Bolt +2");
+
+  // In full for anyone who cannot hover, in the menu's order rather than the
+  // order they were ticked.
+  await expect(trigger(page, "Operator")).toHaveAccessibleName(
+    "Operator: Bolt, Dott, Lime",
+  );
+  await expect(trigger(page, "Operator")).toHaveAttribute(
+    "title",
+    "Operator: Bolt, Dott, Lime",
+  );
+});
+
+test("a ticked box unticks, so the set needs no button to empty it", async ({
+  page,
+}) => {
+  await openBar(page);
+
+  // Regulation is the closed-set mode: every value really is ticked, so a box
+  // is honest and an empty one means that value is off.
+  await trigger(page, "Regulation").click();
+  const menu = page.getByRole("menu");
+  const selectAll = menu.getByRole("menuitemcheckbox", { name: "Select all" });
+  await expect(selectAll).toHaveAttribute("aria-checked", "true");
+  await expect(
+    menu.getByRole("menuitemcheckbox", { checked: true }),
+  ).toHaveCount(15);
+
+  // Passing `aria-checked={... : undefined}` instead of spreading it wipes
+  // the attribute Base UI computed, and the box above reports nothing at all.
+  // It looked right on screen, which is why this is pinned.
+  await expect(selectAll).not.toHaveAttribute("aria-checked", "mixed");
+
+  // The press that used to need a row of prose to explain it. A tick a reader
+  // can see is a tick a reader can take off.
+  await selectAll.click();
+  await expect(selectAll).toHaveAttribute("aria-checked", "false");
+  await expect(
+    menu.getByRole("menuitemcheckbox", { checked: true }),
+  ).toHaveCount(0);
+
+  // Still open, because empty is where "keep only these two" starts.
+  await menu.getByRole("menuitemcheckbox", { name: "Bus lane" }).click();
+
+  // One of fourteen is neither of the two answers the box has, so it says so
+  // rather than picking the nearer lie. `false` here would draw an empty box
+  // over a set that is not empty.
+  await expect(selectAll).toHaveAttribute("aria-checked", "mixed");
+  await page.keyboard.press("Escape");
+  await expect(trigger(page, "Regulation")).toHaveAccessibleName(
+    "Regulation: Bus lane",
+  );
+});
+
+test("All steps aside while a search term is narrowing the list", async ({
+  page,
+}) => {
+  await openBar(page);
+  await trigger(page, "Regulation").click();
+  const menu = page.getByRole("menu");
+
+  const selectAll = menu.getByRole("menuitemcheckbox", { name: "Select all" });
+  await expect(selectAll).toBeVisible();
+
+  // Fourteen values is over the threshold, so this menu has a search box.
+  await menu.getByRole("textbox").fill("lane");
+  await expect(
+    menu.getByRole("menuitemcheckbox", { name: "Cycle lane" }),
+  ).toBeVisible();
+
+  // Gone. Select all ticks every option, including the twelve the search is
+  // hiding -- a reader who typed "lane" is asking about the two in front of
+  // them and would be handed all fourteen without being told.
+  await expect(selectAll).toHaveCount(0);
+
+  await menu.getByRole("textbox").fill("");
+  await expect(selectAll).toBeVisible();
 });

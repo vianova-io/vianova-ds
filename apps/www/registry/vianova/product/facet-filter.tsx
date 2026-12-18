@@ -48,10 +48,14 @@ export type FacetFilterOption = {
  */
 export function FacetFilter({
   label,
+  icon: Icon = ListFilter,
   options,
   value,
   onValueChange,
   allLabel = "All",
+  noneLabel = "None",
+  selectAllLabel = "Select all",
+  exhaustive = false,
   scope,
   searchThreshold = 12,
   align = "start",
@@ -60,12 +64,39 @@ export function FacetFilter({
 }: Omit<React.ComponentProps<typeof Button>, "value" | "onChange"> & {
   /** The field, named as a reader would say it: "Operator", "Status". */
   label: string;
+  /**
+   * The mark on the button. A row of these filters reads faster when each
+   * field wears its own icon than when four identical funnels sit above four
+   * different words -- the funnel says "a filter", which the row already
+   * said. One filter alone keeps the default, because there is no row for it
+   * to be told apart in.
+   */
+  icon?: React.ElementType;
   options: readonly FacetFilterOption[];
   /** The chosen values. Empty means every one of them. */
   value: readonly string[];
   onValueChange: (next: string[]) => void;
-  /** What an empty selection is called, in the trigger and the top row. */
+  /** What a whole selection is called, in the trigger and the top row. */
   allLabel?: string;
+  /** What an empty selection is called. Only read when `exhaustive`. */
+  noneLabel?: string;
+  /**
+   * The row that holds every value at once. Only read when `exhaustive`,
+   * where it is a two-way box rather than the state `allLabel` reports.
+   */
+  selectAllLabel?: string;
+  /**
+   * Hold the selection in full, rather than treating empty as everything.
+   *
+   * The short way round cannot say "none". That is fine for a facet that
+   * only ever narrows, and wrong for one over a table where hiding every
+   * value of a field is a thing a reader does on purpose -- unticking the
+   * last operator should empty the list, not quietly restore all six. In
+   * this mode `value` names every chosen option, the trigger reads All at
+   * `options.length` and None at nought, and the menu offers both in one
+   * press.
+   */
+  exhaustive?: boolean;
   /**
    * What this filter narrows, when that is not obvious -- "the table and the
    * map", "reported devices only". A filter that reaches one surface and not
@@ -81,6 +112,16 @@ export function FacetFilter({
   const searchable = options.length > searchThreshold;
   const chosen = React.useMemo(() => new Set(value), [value]);
 
+  const searching = searchable && query.trim().length > 0;
+
+  /* Boxes are for the mode that holds a set: every value really is ticked, so
+     an empty box means that value is off and a reader can act on it. Under
+     `empty means all` the rows sit unticked while the filter is off, and
+     drawing fourteen empty boxes under a ticked `All` would state the
+     contradiction that convention quietly lives with. There the tick stays a
+     tick -- a report, not a control. */
+  const boxes = exhaustive;
+
   const shown = React.useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
@@ -94,12 +135,59 @@ export function FacetFilter({
         : [...value, option],
     );
 
-  const text =
-    value.length === 0
-      ? allLabel
-      : value.length === 1
-        ? (options.find((o) => o.value === value[0])?.label ?? value[0]!)
-        : String(value.length);
+  /*
+   * Judged against the options on offer, not against the length of `value`.
+   *
+   * A held selection outlives the menu: a list of zones keeps every zone a
+   * city has, while the menu only offers the ones something happened in
+   * today. Comparing lengths called that filter narrowed when it was holding
+   * everything, which lit Clear on a bar nobody had touched. Where `value`
+   * holds nothing but what the menu offers -- the ordinary case -- this is
+   * the same test as before.
+   */
+  const on = options.filter((option) => value.includes(option.value));
+  const whole = exhaustive && on.length === options.length;
+  const empty = exhaustive ? on.length === 0 : false;
+  const quiet = exhaustive ? whole : value.length === 0;
+  /* Part-way: some on, not all. The dash is for this and not for `whole` --
+     a full box is a full set, which is what every checkbox anywhere says. */
+  const part = boxes && !whole && !empty;
+  /* Only an exhaustive facet is judged against the options; a narrowing one
+     keeps counting what it was given, stale entries included. */
+  const counted = exhaustive ? on.map((option) => option.value) : value;
+
+  /* In the menu's order, not the order they were ticked: a button whose
+     words rearrange themselves as a reader works down the list is a button
+     they have to re-read every time. */
+  const names = counted.map(
+    (chosen) => options.find((o) => o.value === chosen)?.label ?? chosen,
+  );
+
+  /*
+   * The first value and a tally, never a tally alone.
+   *
+   * A trigger reading "3" is the thing Baymard found users could not act on:
+   * to learn WHICH three they had to open the menu, which is the work the
+   * trigger exists to save. "Open report +2" fits the same width and answers
+   * most of the question; the full list is a hover and a screen reader away.
+   */
+  const text = whole
+    ? allLabel
+    : empty
+      ? noneLabel
+      : !exhaustive && value.length === 0
+        ? allLabel
+        : names.length === 1
+          ? names[0]!
+          : `${names[0]} +${names.length - 1}`;
+
+  /* Said in full, because audio has no hover. Four is where a spoken list
+     stops being a list and starts being a recitation. */
+  const spoken =
+    names.length > 4
+      ? `${names.slice(0, 4).join(", ")} and ${names.length - 4} more`
+      : names.join(", ");
+  const full = whole || empty || names.length === 0 ? text : spoken;
 
   return (
     <DropdownMenu>
@@ -111,17 +199,22 @@ export function FacetFilter({
             data-slot="facet-filter"
             // VIP is read on a tablet in the street, where 32px is a miss.
             className={cn("pointer-coarse:h-11", className)}
-            aria-label={`${label}: ${text}`}
+            aria-label={`${label}: ${full}`}
+            /* The same list for a pointer. Only where it says something the
+               button does not already say in full. */
+            title={names.length > 1 ? `${label}: ${spoken}` : undefined}
             {...props}
           />
         }
       >
-        <ListFilter data-icon="inline-start" />
+        <Icon data-icon="inline-start" />
         {label}
         <span
           className={cn(
-            "max-w-28 truncate",
-            value.length === 0
+            /* Wider than it was: "Open report +2" is the point of the change
+               above, and 112px cut it to "Open repor…". */
+            "max-w-40 truncate",
+            quiet
               ? "text-muted-foreground"
               : "bg-primary text-primary-foreground rounded-full px-1.5 text-xs tabular-nums",
           )}
@@ -163,15 +256,53 @@ export function FacetFilter({
           </div>
         ) : null}
 
-        <DropdownMenuGroup>
-          <DropdownMenuCheckboxItem
-            checked={value.length === 0}
-            onCheckedChange={() => onValueChange([])}
-          >
-            {allLabel}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
+        {/*
+         * Both ends in one press. Ticking eight boxes to see eight things, or
+         * unticking eight to see none, is the work these rows exist to take
+         * off the reader, and it is the move a long menu invites most often.
+         *
+         * Gone while a search term is being typed, which is Dell's rule and
+         * the only safe one. These rows mean every value of the field, and
+         * the list under them is showing three of forty: a reader who presses
+         * All having typed "park" is asking about the three in front of them,
+         * and would be handed all forty without being told. Scoping the rows
+         * to the matches instead reads no better -- a row called All that
+         * leaves most values untouched is the same lie the other way round.
+         * So the rows wait until the list is whole again.
+         */}
+        {searching ? null : (
+          <>
+            <DropdownMenuGroup>
+              {/* Ticked, it empties; unticked or part-way, it fills. Which is
+                  the whole argument for drawing a box here: a reader who can
+                  SEE the tick as a tick reaches for it to turn the set off,
+                  and never needs a row of prose telling them they may.
+
+                  Part-way counts as unticked, so from three-of-fourteen the
+                  way to none is fill-then-empty. Two presses, both obvious,
+                  rather than one press whose direction you have to guess --
+                  which is the thing four design systems disagree about. */}
+              <DropdownMenuCheckboxItem
+                indicator={boxes ? "checkbox" : "check"}
+                mixed={part}
+                /* Spread, not `aria-checked={... : undefined}`: an undefined
+                   prop still lands on the element and wipes the attribute
+                   Base UI had computed, leaving a checkbox that reports no
+                   state at all. */
+                {...(part ? { "aria-checked": "mixed" as const } : {})}
+                checked={exhaustive ? whole : value.length === 0}
+                onCheckedChange={(next) =>
+                  onValueChange(
+                    !exhaustive ? [] : next ? options.map((o) => o.value) : [],
+                  )
+                }
+              >
+                {boxes ? selectAllLabel : allLabel}
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
 
         <DropdownMenuGroup className="max-h-72 overflow-y-auto">
           {shown.length === 0 ? (
@@ -182,6 +313,7 @@ export function FacetFilter({
             shown.map((option) => (
               <DropdownMenuCheckboxItem
                 key={option.value}
+                indicator={boxes ? "checkbox" : "check"}
                 checked={chosen.has(option.value)}
                 onCheckedChange={() => toggle(option.value)}
               >

@@ -110,7 +110,18 @@ function SortableTableHead({
       <button
         type="button"
         onClick={onSort}
-        className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex items-center gap-1.5 rounded px-1 whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none"
+        /*
+         * The hit area, which is not the same thing as the label.
+         *
+         * A head button wraps its words and nothing else, so it came out
+         * 20px tall -- under the 24px floor a pointer target has to clear,
+         * and nowhere near reachable with a thumb. Both floors are
+         * `min-height`, so neither moves the row: the head is 40px tall
+         * already and the button was simply sitting inside it undersized.
+         * The coarse floor is the one `ColumnHeadFilter` keeps for the same
+         * reason -- this is read on a tablet in the street.
+         */
+        className="hover:text-foreground focus-visible:ring-ring -mx-1 inline-flex min-h-6 items-center gap-1.5 rounded px-1 whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none pointer-coarse:min-h-11"
       >
         {Icon ? <Icon className="text-muted-foreground size-3.5" aria-hidden /> : null}
         {children}

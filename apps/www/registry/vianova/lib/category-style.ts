@@ -571,7 +571,17 @@ export async function composeBadge(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This browser cannot draw images.");
 
-  const ring = Math.max(2, Math.round(size / 24));
+  /*
+   * A twenty-fourth of the badge, and never less than one pixel.
+   *
+   * The floor was two, which is invisible at the one size anything composed
+   * at -- 64, where the rule itself asks for three -- and wrong everywhere
+   * below 48, where two pixels of ring on each side is most of the badge. A
+   * caller that composes at the size it draws at, rather than composing once
+   * and scaling, lands in exactly that range: at 12 pixels the old floor
+   * left a two-pixel disc inside four pixels of white.
+   */
+  const ring = Math.max(1, Math.round(size / 24));
   const r = size / 2;
 
   ctx.beginPath();

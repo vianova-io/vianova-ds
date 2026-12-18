@@ -4,7 +4,7 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 
 import { cn } from "@/registry/vianova/lib/utils"
-import { ChevronRightIcon, CheckIcon } from "lucide-react"
+import { ChevronRightIcon, CheckIcon, MinusIcon } from "lucide-react"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -160,10 +160,36 @@ function DropdownMenuCheckboxItem({
   checked,
   inset,
   closeOnClick = false,
+  indicator = "check",
+  mixed = false,
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
   inset?: boolean
+  /**
+   * How the ticked state is drawn.
+   *
+   * `check` is the default and the stock one: a tick in the right margin. It
+   * says a row is on, and says nothing about a row being off, which is right
+   * for a menu where you pick an option or two.
+   *
+   * `checkbox` draws a real box in the left margin, the same box as the
+   * `Checkbox` control. Use it where the menu is a SET the reader holds --
+   * every value on, and turning one off is as ordinary as turning one on. An
+   * empty box in front of every line says that; an absent tick does not, and
+   * a reader who cannot see that a row is untickable asks for a button that
+   * does it for them.
+   */
+  indicator?: "check" | "checkbox"
+  /**
+   * Draw the box filled with a dash instead of a tick. Only read by the
+   * `checkbox` indicator, where it is the third state a box can be in.
+   *
+   * It is the caller's call rather than something derived here, because what
+   * "part-way" means belongs to whatever the box stands for.
+   */
+  mixed?: boolean
 }) {
+  const box = indicator === "checkbox"
   return (
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
@@ -171,20 +197,43 @@ function DropdownMenuCheckboxItem({
       closeOnClick={closeOnClick}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        box && "gap-2 pr-2",
         className
       )}
       checked={checked}
       {...props}
     >
-      <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
-        data-slot="dropdown-menu-checkbox-item-indicator"
-      >
-        <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon
-          />
-        </MenuPrimitive.CheckboxItemIndicator>
-      </span>
+      {box ? (
+        /* The border is always drawn and the fill rides on the indicator, so
+           the box needs no state attribute of its own to read correctly. */
+        <span
+          className="border-input pointer-events-none relative flex size-4 shrink-0 items-center justify-center rounded-[4px] border"
+          data-slot="dropdown-menu-checkbox-item-indicator"
+          data-state={mixed ? "mixed" : checked ? "checked" : "unchecked"}
+        >
+          {mixed ? (
+            /* Drawn outside the Indicator, which only renders while the item
+               is checked -- and the dash has to survive both answers. */
+            <span className="bg-primary text-primary-foreground border-primary absolute -inset-px grid place-content-center rounded-[4px] border">
+              <MinusIcon className="size-3!" />
+            </span>
+          ) : (
+            <MenuPrimitive.CheckboxItemIndicator className="bg-primary text-primary-foreground border-primary absolute -inset-px grid place-content-center rounded-[4px] border">
+              <CheckIcon className="size-3!" />
+            </MenuPrimitive.CheckboxItemIndicator>
+          )}
+        </span>
+      ) : (
+        <span
+          className="pointer-events-none absolute right-2 flex items-center justify-center"
+          data-slot="dropdown-menu-checkbox-item-indicator"
+        >
+          <MenuPrimitive.CheckboxItemIndicator>
+            <CheckIcon
+            />
+          </MenuPrimitive.CheckboxItemIndicator>
+        </span>
+      )}
       {children}
     </MenuPrimitive.CheckboxItem>
   )
