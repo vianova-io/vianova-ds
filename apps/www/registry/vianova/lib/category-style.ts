@@ -595,21 +595,112 @@ export async function composeBadge(
   ctx.fill();
 
   if (style.logo) {
-    const img = await loadImage(style.logo);
+    const img = await logoImage(style.logo);
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(r, r, r - 1 - ring, 0, Math.PI * 2);
-    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     if (style.logoKind === "solid") {
-      // Fills the disc; the colour survives as a thin ring around it.
-      const inset = ring + 2;
-      ctx.drawImage(img, inset, inset, size - inset * 2, size - inset * 2);
+      /*
+       * Fills the disc; the colour survives as a thin ring around it.
+       *
+       * A RING, which it was not. The logo is a square, and it was drawn a
+       * pixel short of the disc on each side and clipped by the disc -- so
+       * its corners reached the edge and its sides did not, and the colour
+       * showed as four crescents with nothing between them. On a logo that
+       * stands on white that read as a white square with a lopsided border,
+       * and at a dozen pixels as a square, full stop.
+       *
+       * So the logo gets a circle of its own, concentric with the disc and a
+       * band inside it, and is drawn to cover that circle exactly. The band
+       * is what the reader tells two white logos apart by at city zoom,
+       * where neither wordmark is more than a smudge.
+       */
+      const band = Math.max(1, Math.round(size / 20));
+      const inner = r - 1 - ring - band;
+      /* Below this there is no logo to draw, only the disc: at half a dozen
+         pixels the colour is the whole of what the mark can say. */
+      if (inner >= 1) {
+        ctx.beginPath();
+        ctx.arc(r, r, inner, 0, Math.PI * 2);
+        ctx.clip();
+        const side = inner * 2;
+        ctx.drawImage(shrunk(img, side), r - inner, r - inner, side, side);
+      }
     } else {
+      ctx.beginPath();
+      ctx.arc(r, r, r - 1 - ring, 0, Math.PI * 2);
+      ctx.clip();
       const inner = (size - (ring + 1) * 2) * 0.64;
-      ctx.drawImage(img, r - inner / 2, r - inner / 2, inner, inner);
+      if (inner >= 1)
+        ctx.drawImage(
+          shrunk(img, inner),
+          r - inner / 2,
+          r - inner / 2,
+          inner,
+          inner,
+        );
     }
     ctx.restore();
   }
 
   return ctx.getImageData(0, 0, size, size);
+}
+
+/**
+ * A logo, decoded once.
+ *
+ * A badge used to be composed once per value, so decoding the logo on each
+ * call cost nothing. A map that composes at the size it draws at asks for
+ * the same logo at dozens of sizes, and a data URL decoded dozens of times
+ * is the whole cost of a zoom.
+ */
+const LOGO_IMAGES = new Map<string, Promise<HTMLImageElement>>();
+
+function logoImage(src: string): Promise<HTMLImageElement> {
+  let image = LOGO_IMAGES.get(src);
+  if (!image) {
+    image = loadImage(src);
+    LOGO_IMAGES.set(src, image);
+    /* A logo that failed is not remembered: the next badge may be asked for
+       after whatever was wrong has been put right. */
+    image.catch(() => LOGO_IMAGES.delete(src));
+  }
+  return image;
+}
+
+/**
+ * The image, brought down to within twice the size it will be drawn at.
+ *
+ * `drawImage` reads four source pixels for each one it writes. Taking a
+ * 128px logo to 14 that way throws nine pixels in ten away unread, and what
+ * is left is the jagged lettering of a picture resized by a telephone. Halving
+ * reads every pixel every time, so the logo that reaches the last step has
+ * already been averaged down and the last step has little left to lose.
+ *
+ * A vector is left alone: the browser draws that at whatever size it is
+ * asked for, and a halved bitmap of it would only be worse.
+ */
+function shrunk(img: HTMLImageElement, target: number): CanvasImageSource {
+  let width = img.naturalWidth;
+  let height = img.naturalHeight;
+  if (!width || !height || /^data:image\/svg|\.svg(\?|#|$)/i.test(img.src))
+    return img;
+  let source: CanvasImageSource = img;
+  /* `target` is never trusted to be a size: a caller with no room passes
+     nothing useful, and a loop that halves towards it would never arrive. */
+  const floor = Math.max(1, target);
+  while (Math.min(width, height) / 2 >= floor) {
+    width = Math.max(1, Math.round(width / 2));
+    height = Math.max(1, Math.round(height / 2));
+    const step = document.createElement("canvas");
+    step.width = width;
+    step.height = height;
+    const sctx = step.getContext("2d");
+    if (!sctx) return source;
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
+    sctx.drawImage(source, 0, 0, width, height);
+    source = step;
+  }
+  return source;
 }

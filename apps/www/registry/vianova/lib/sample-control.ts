@@ -558,6 +558,12 @@ export type Report = {
   closed: number | null;
   outcome: ReportOutcome | null;
   position: [number, number];
+  /** What the one who raised it wrote, when they wrote anything. */
+  comment?: string;
+  /** The photographs filed with it, as addresses an `img` can load. */
+  photos?: readonly string[];
+  /** What the one who closed it wrote. */
+  note?: string;
 };
 
 /** How many cases the city has on its books, open and closed together. */
