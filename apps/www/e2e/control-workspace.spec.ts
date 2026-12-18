@@ -169,6 +169,24 @@ test.describe("on a phone", () => {
     await expect(noGo).toHaveAttribute("aria-pressed", "false");
   });
 
+  test("the basemap stands on the map, not in the key", async ({ page }) => {
+    const root = await openPhone(page);
+
+    // A control of the map, one tap away: under the key's button.
+    const tile = root.getByRole("button", { name: "Basemap: Plan" });
+    await expect(tile).toBeVisible();
+    await tile.click();
+    await page.getByRole("radio", { name: /Satellite/ }).click();
+    await expect(root.getByRole("button", { name: "Basemap: Satellite" })).toBeVisible();
+
+    // And the key is the key: what the marks mean, and nothing about what
+    // they are drawn on.
+    await root.getByRole("button", { name: "Map key and regulations" }).click();
+    await expect(root.getByRole("tab", { name: "Regulations" })).toBeVisible();
+    await expect(root.getByRole("button", { name: /^Basemap:/ })).toHaveCount(0);
+    await expect(root.getByText("Basemap", { exact: true })).toHaveCount(0);
+  });
+
   test("the phone has no blocking accessibility violations, list, card and filters", async ({ page }) => {
     const root = await openPhone(page);
     await expectNoBlockingViolations(page);
