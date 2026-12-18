@@ -272,13 +272,26 @@ export default function ControlV2Page() {
 
   return (
     <div className="bg-background flex h-dvh w-full overflow-hidden">
-      {rail.hidden ? null : <ControlRail rail={rail} here="Control" />}
+      {/*
+       * From 768px only. A phone's navigation is a drawer over the screen,
+       * which is the application shell's to draw and not this page's: an
+       * open rail beside the workspace leaves it 134px of a 390px screen.
+       * So below that the rail and its switch are simply absent, and the
+       * workspace has the phone to itself.
+       */}
+      {rail.hidden ? null : (
+        <div className="hidden md:contents">
+          <ControlRail rail={rail} here="Control" />
+        </div>
+      )}
       <ControlWorkspace
         className="h-dvh min-w-0 flex-1 rounded-none border-0 md:h-dvh lg:h-dvh"
         navSlot={
           <NavRailToggle
             rail={rail}
-            className="bg-card/95 size-9 shadow-lg backdrop-blur"
+            /* 44px where the workspace is touched, as everything else on
+               its map is. */
+            className="bg-card/95 size-9 shadow-lg backdrop-blur max-lg:size-11 max-md:hidden"
           />
         }
       />

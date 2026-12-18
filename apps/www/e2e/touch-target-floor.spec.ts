@@ -76,8 +76,9 @@ const TOUCH_FLOOR = 44;
  * so that stays true, not because it is the only place that should be.
  *
  * `control-workspace` is the field tool. Both viewports here are below its
- * 1024px switch, where it is a map under a sheet and every control is 44px.
- * Its desktop layout keeps the ladder and is not measured by this floor.
+ * 1024px switch: the phone is a map under a sheet and the tablet is the map
+ * over its table, and in both every control is 44px. Its desktop layout
+ * keeps the ladder and is not measured by this floor.
  */
 const TOUCH_SIZED = ["citizen-workspace", "control-workspace"];
 

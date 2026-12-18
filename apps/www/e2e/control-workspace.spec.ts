@@ -10,21 +10,27 @@ import { settle } from "./examples";
  * page as it opens. Everything this page is for happens after that, so each
  * test here finishes one journey and reads the result back.
  *
- * The block is two layouts. Below 1024px it is the sheet: a held report is
- * sent, an operator answers, a controller reads a case -- per role, because
- * there the roles are the design. The phone tests go through the sheet's
- * rows, which is how a case is opened on a phone.
+ * The block is one screen in three layouts, and each is driven here.
  *
- * From 1024px it is the desktop workspace, which reads the whole fleet: a
- * headline tile chooses what the map and the table are about, a row opens a
- * vehicle's card, the key takes a regulation type off the map. Those are the
- * desktop tests. The desktop has no report form yet, so nothing here files or
- * manages a report above 1024px.
+ * Below 768px it is the phone: the map is the screen and a sheet holds the
+ * three counts, the list, its filters and the vehicle that was opened. The
+ * phone tests go through the sheet, which is how everything is reached there.
+ *
+ * From 768px it is the tablet: the desktop's map over its table, with the
+ * columns a narrow table has room for and every target at a thumb's size.
+ *
+ * From 1024px it is the desktop workspace: a headline tile chooses what the
+ * map and the table are about, a row opens a vehicle's card, the key takes a
+ * regulation type off the map.
+ *
+ * None of the three has a report form yet, so nothing here files or manages
+ * a report.
  */
 
 const BLOCKING = new Set(["serious", "critical"]);
 
 const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 834, height: 1112 };
 const DESKTOP = { width: 1440, height: 900 };
 
 async function open(page: Page) {
@@ -35,11 +41,8 @@ async function open(page: Page) {
   return root;
 }
 
-const row = (root: Locator, caseNumber: string) =>
-  root.locator("[data-slot=control-report-link]").filter({ hasText: caseNumber });
-
-const viewAs = (root: Locator, role: string) =>
-  root.getByLabel("View as").selectOption(role);
+const tile = (root: Locator, name: string) =>
+  root.locator("button[aria-pressed]").filter({ hasText: new RegExp(`^${name}`) });
 
 async function expectNoBlockingViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -55,114 +58,188 @@ async function expectNoBlockingViolations(page: Page) {
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
-  test("the list opens on what waits on the city, held reports first", async ({ page }) => {
+  async function openPhone(page: Page) {
     const root = await open(page);
-    const rows = root.locator("[data-slot=control-report-link]");
-    await expect(rows.first()).toContainText("LIS-159");
-    await expect(rows.first()).toContainText("Pending review");
-    // Closed reports are a choice, not the default.
-    await expect(row(root, "LIS-178")).toHaveCount(0);
-    await root.getByRole("button", { name: /^Closed/ }).click();
-    await expect(row(root, "LIS-178")).toBeVisible();
+    await expect(root).toHaveAttribute("data-layout", "phone");
+    await root.locator("[data-plate]").first().waitFor();
+    return root;
+  }
+
+  const sheet = (root: Locator) => root.locator("[data-slot=bottom-tray]");
+
+  test("the map is the screen, and the sheet opens on the fleet", async ({ page }) => {
+    const root = await openPhone(page);
+
+    await expect(root.locator("canvas.maplibregl-canvas")).toBeVisible();
+    await expect(sheet(root)).toHaveAttribute("data-snap", "half");
+    await expect(tile(root, "Fleet size")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(root, "Fleet size")).toContainText("3,200");
+    // Unfiltered, the line says how many and stops: "of 3,200" would be a
+    // ratio drawn to say nothing has been taken away.
+    await expect(root.getByRole("status")).toHaveText("3,200 devices");
+    // No table on a phone. The list is rows a thumb can hit.
+    await expect(root.locator("[data-slot=table]")).toHaveCount(0);
   });
 
-  test("a coordinator picks the operator of a held report and it is sent", async ({ page }) => {
-    const root = await open(page);
-    await row(root, "LIS-159").click();
+  test("a tile changes what the sheet lists", async ({ page }) => {
+    const root = await openPhone(page);
 
-    const report = root.locator("[data-slot=control-report]");
-    await expect(report.getByText("Pending review")).toBeVisible();
-    await root.getByRole("button", { name: "Review and send" }).click();
+    await tile(root, "Infringements").click();
+    await expect(tile(root, "Infringements")).toHaveAttribute("aria-pressed", "true");
+    await expect(root.getByRole("status")).toHaveText("27 of 3,200 devices");
+    await expect(root.locator("[data-plate]")).toHaveCount(27);
 
-    // Sending with no operator is refused, and says why.
-    await root.getByRole("button", { name: "Send to operator" }).click();
-    await expect(root.getByText("Choose the operator to send it to.")).toBeVisible();
-
-    await root.getByLabel("Which operator is it?").selectOption("Dott");
-    await root.getByRole("button", { name: "Send to operator" }).click();
-
-    await expect(report.locator("[data-slot=status-badge]").first()).toHaveText("New");
-    await expect(report.getByText("E-mail to Dott with the link to this case")).toBeVisible();
-    await expectNoBlockingViolations(page);
+    // The Reported tile lists cases, not vehicles.
+    await tile(root, "Reported").click();
+    await expect(root.getByRole("status")).toContainText("cases");
   });
 
-  test("an operator sees only its own reports, and opening one marks it seen", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "operator");
+  test("a row opens the vehicle in the sheet, and closing it brings the list back", async ({ page }) => {
+    const root = await openPhone(page);
 
-    // Voi's two open reports, and nobody else's.
-    await expect(root.locator("[data-slot=control-report-link]")).toHaveCount(2);
-    await expect(row(root, "LIS-184")).toHaveCount(0);
+    const first = root.locator("[data-plate]").first();
+    const plate = (await first.getAttribute("data-plate")) ?? "";
+    expect(plate).not.toBe("");
+    await first.click();
 
-    await row(root, "LIS-182").click();
-    const report = root.locator("[data-slot=control-report]");
-    await expect(report.locator("[data-slot=status-badge]").first()).toHaveText("Seen");
-    await expect(report.getByText("Voi opened the case")).toBeVisible();
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Report device" })).toBeVisible();
+    // The one height that shows both the card and the street it is about.
+    await expect(sheet(root)).toHaveAttribute("data-snap", "half");
+    // One thing in the sheet at a time: the list is not under the card.
+    await expect(root.locator("[data-plate]")).toHaveCount(0);
+
+    await card.getByRole("button", { name: `Close ${plate}` }).click();
+    await expect(card).toHaveCount(0);
+    await expect(root.locator("[data-plate]").first()).toBeVisible();
   });
 
-  test("an operator marks a report fixed on site and it leaves the work list", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "operator");
-    await row(root, "LIS-182").click();
+  test("the sheet goes down to the three numbers and up to the whole list", async ({ page }) => {
+    const root = await openPhone(page);
+    const handle = root.getByRole("slider", { name: "List height" });
 
-    await root.getByRole("button", { name: "Fixed on site" }).click();
-    await root.getByLabel("Comment (optional)").fill("Moved to the bay on Rua Garrett.");
-    await root.getByRole("button", { name: "Mark fixed" }).click();
+    await handle.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(sheet(root)).toHaveAttribute("data-snap", "peek");
+    // Dragged down, the numbers are still there and still work.
+    await expect(tile(root, "Reported")).toBeInViewport();
 
-    const report = root.locator("[data-slot=control-report]");
-    await expect(report.locator("[data-slot=status-badge]").first()).toContainText("Resolved");
-    await expect(report.getByText("Moved to the bay on Rua Garrett.")).toBeVisible();
-    // Nothing more to do to it, and it says how to carry on.
-    await expect(root.getByRole("button", { name: "Fixed on site" })).toHaveCount(0);
-
-    await root.getByRole("button", { name: "Back to the list" }).click();
-    await expect(row(root, "LIS-182")).toHaveCount(0);
-    await expect(root.locator("[data-slot=control-report-link]")).toHaveCount(1);
+    await page.keyboard.press("End");
+    await expect(sheet(root)).toHaveAttribute("data-snap", "full");
   });
 
-  test("a rejection needs a reason, and 'Other' needs a comment", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "operator");
-    await row(root, "LIS-160").click();
+  test("the filters are a page of the sheet, and its button says what is left", async ({ page }) => {
+    const root = await openPhone(page);
 
-    await root.getByRole("button", { name: "Reject", exact: true }).click();
-    await root.getByRole("button", { name: "Reject report" }).click();
-    await expect(root.getByText("Choose a reason.")).toBeVisible();
+    await root.getByRole("button", { name: "Filters", exact: true }).click();
+    await root.getByRole("checkbox", { name: /^Lime/ }).click();
+    // The list behind is live, so the number on the button is the real one.
+    await root.getByRole("button", { name: "Show 2,350 devices" }).click();
 
-    await root.getByRole("radio", { name: "Other" }).click();
-    await root.getByRole("button", { name: "Reject report" }).click();
-    await expect(root.getByText("Say why, so the city can check.")).toBeVisible();
-
-    await root.getByRole("radio", { name: "Legal parking" }).click();
-    await root.getByRole("button", { name: "Reject report" }).click();
-    await expect(
-      root.locator("[data-slot=control-report] [data-slot=status-badge]").first(),
-    ).toContainText("Rejected");
-    await expectNoBlockingViolations(page);
-  });
-
-  test("a controller can read a report and cannot review or delete it", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "controller");
-    await row(root, "LIS-159").click();
-
-    await expect(root.getByRole("button", { name: "Review and send" })).toHaveCount(0);
-    await expect(root.getByRole("button", { name: "Delete" })).toHaveCount(0);
-    await expect(
-      root.getByText("A coordinator picks the operator before this is sent."),
-    ).toBeVisible();
-  });
-
-  test("the filters narrow the list and say how many are left", async ({ page }) => {
-    const root = await open(page);
-    await root.getByRole("button", { name: "Filters" }).click();
-    await root.getByRole("button", { name: "Voi", exact: true }).click();
-    await root.getByRole("button", { name: "Show 2 reports" }).click();
-
-    await expect(root.locator("[data-slot=control-report-link]")).toHaveCount(2);
+    await expect(root.getByRole("status")).toHaveText("2,350 of 3,200 devices");
     // The count rides on the button, so a filtered list is never mistaken
     // for a short one.
-    await expect(root.getByRole("button", { name: "Filters, 1 on" })).toBeVisible();
+    const filters = root.getByRole("button", { name: "Filters, 1 narrowing the list" });
+    await expect(filters).toBeVisible();
+
+    await filters.click();
+    await root.getByRole("button", { name: "Clear", exact: true }).click();
+    await root.getByRole("button", { name: "Show 3,200 devices" }).click();
+    await expect(root.getByRole("status")).toHaveText("3,200 devices");
+  });
+
+  test("the key is behind a button, and takes a regulation type off the map", async ({ page }) => {
+    const root = await openPhone(page);
+
+    const key = root.getByRole("button", { name: "Map key and regulations" });
+    await expect(key).toHaveAttribute("aria-expanded", "false");
+    await key.click();
+    await expect(key).toHaveAttribute("aria-expanded", "true");
+    // The key wants the map it is the key to, so the sheet gets out of it.
+    await expect(sheet(root)).toHaveAttribute("data-snap", "peek");
+
+    await root.getByRole("tab", { name: "Regulations" }).click();
+    const noGo = root
+      .getByRole("tabpanel")
+      .locator("button[aria-pressed]")
+      .filter({ hasText: /^No go/ });
+    await expect(noGo).toHaveAttribute("aria-pressed", "true");
+    await noGo.click();
+    await expect(noGo).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("the phone has no blocking accessibility violations, list, card and filters", async ({ page }) => {
+    const root = await openPhone(page);
+    await expectNoBlockingViolations(page);
+
+    await root.locator("[data-plate]").first().click();
+    await expect(root.getByRole("region", { name: /, details$/ })).toBeVisible();
+    await expectNoBlockingViolations(page);
+
+    await root.getByRole("button", { name: /^Close / }).click();
+    await root.getByRole("button", { name: "Filters", exact: true }).click();
+    await expect(root.getByRole("checkbox", { name: /^Lime/ })).toBeVisible();
+    await expectNoBlockingViolations(page);
+  });
+});
+
+test.describe("on a tablet", () => {
+  test.use({ viewport: TABLET, hasTouch: true });
+
+  async function openTablet(page: Page) {
+    const root = await open(page);
+    await expect(root).toHaveAttribute("data-layout", "tablet");
+    await root.locator("[data-slot=table] tbody tr").first().waitFor();
+    return root;
+  }
+
+  test("it is the desktop's map over its table, without the columns it has no room for", async ({ page }) => {
+    const root = await openTablet(page);
+
+    await expect(root.locator("canvas.maplibregl-canvas")).toBeVisible();
+    await expect(root.getByRole("status")).toContainText("3,200 of 3,200 devices");
+    // The key stays open on a tablet: there is a corner of the map for it.
+    await expect(root.getByRole("tab", { name: "Fleet size" })).toBeVisible();
+    await expect(root.getByRole("columnheader", { name: /Current status/ })).toBeVisible();
+    // Whether a vehicle was reported is the Reported tile's question here.
+    await expect(root.getByRole("columnheader", { name: /^Reported/ })).toHaveCount(0);
+  });
+
+  test("the column a tablet opens without is one tick away", async ({ page }) => {
+    const root = await openTablet(page);
+
+    await root.getByRole("button", { name: "Table settings" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Reported" }).click();
+    await expect(root.getByRole("columnheader", { name: /^Reported/ })).toBeVisible();
+  });
+
+  test("a row opens the card beside the key, and neither covers the other", async ({ page }) => {
+    const root = await openTablet(page);
+
+    const first = root.locator("[data-slot=table] tbody tr").first();
+    const plate = (await first.getAttribute("data-plate")) ?? "";
+    expect(plate).not.toBe("");
+    await first.click();
+
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await expect(card).toBeVisible();
+    const key = root.getByRole("tab", { name: "Fleet size" });
+    await expect(key).toBeVisible();
+
+    const cardBox = (await card.boundingBox())!;
+    const keyBox = (await key.boundingBox())!;
+    expect(keyBox.x + keyBox.width).toBeLessThan(cardBox.x);
+
+    await card.getByRole("button", { name: `Close ${plate}` }).click();
+    await expect(card).toHaveCount(0);
+  });
+
+  test("the tablet has no blocking accessibility violations, card open", async ({ page }) => {
+    const root = await openTablet(page);
+    await root.locator("[data-slot=table] tbody tr").first().click();
+    await expect(root.getByRole("region", { name: /, details$/ })).toBeVisible();
+    await expectNoBlockingViolations(page);
   });
 });
 
@@ -176,9 +253,6 @@ test.describe("on a desktop", () => {
     await root.locator("[data-slot=table] tbody tr").first().waitFor();
     return root;
   }
-
-  const tile = (root: Locator, name: string) =>
-    root.locator("button[aria-pressed]").filter({ hasText: new RegExp(`^${name}`) });
 
   test("it opens on the whole fleet, and says how much of it is drawn", async ({ page }) => {
     const root = await openDesktop(page);
