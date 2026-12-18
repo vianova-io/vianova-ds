@@ -205,7 +205,27 @@ const MEASURE = /* js */ `((ROOTS, AA) => {
     // a scroll container cuts through reads smaller than it is. Those are
     // reported as skipped rather than as a failure -- a measurement this
     // suite cannot stand behind must not become an assertion.
-    const clipped = r.top < 0 || r.bottom > vh - 1 || r.left < 0 || r.right > vw - 1;
+    //
+    // "A scroll container cuts through" has to be looked for, and for a long
+    // time was not: only the viewport was. So the last row of a scrolling
+    // table passed or failed on whether the table's height happened to be a
+    // whole number of rows -- control-workspace's row button read 44x41 the
+    // day its table grew 55px. Only a container that really scrolls on that
+    // axis counts: the control can be brought wholly into view there, which
+    // is not true of one an overflow-hidden card cuts for good, and that one
+    // is still measured and still fails.
+    const cut = (() => {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const ps = getComputedStyle(p);
+        const b = p.getBoundingClientRect();
+        if (/auto|scroll/.test(ps.overflowY) && p.scrollHeight > p.clientHeight + 1 &&
+            (r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5)) return true;
+        if (/auto|scroll/.test(ps.overflowX) && p.scrollWidth > p.clientWidth + 1 &&
+            (r.left < b.left - 0.5 || r.right > b.right + 0.5)) return true;
+      }
+      return false;
+    })();
+    const clipped = cut || r.top < 0 || r.bottom > vh - 1 || r.left < 0 || r.right > vw - 1;
     const occluded = !hits(cx, cy);
     const probe = (dx, dy) => {
       let d = 0;

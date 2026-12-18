@@ -19,9 +19,10 @@
  *   foot, a table docked below that the divider resizes, and a card on the
  *   right for the one vehicle that was picked.
  * - **From 768px, the same thing for a tablet held upright.** Map over table
- *   still, and the key still open. The table opens at half the height and
- *   leaves out the columns it has no room for, the key and the card are
- *   narrower so the map shows between them, and every target is 44px.
+ *   still, and the key still open. The table opens at a little under half
+ *   the height and leaves out the columns it has no room for, and the key
+ *   and the card are narrower so the map shows between them. Under a finger
+ *   every target is 44px; under a mouse the sizes are the desktop's.
  * - **Below 768px the map is the screen** and everything else rides a sheet
  *   that drags between three heights. Dragged down it is the three counts
  *   and nothing else; at half it is the list; a row or a mark opens the
@@ -1427,6 +1428,20 @@ const SEEN_TAB = cn(
   "dark:data-active:border-transparent dark:data-active:bg-[#2e2e33] dark:data-active:shadow-[0_1px_3px_rgba(0,0,0,0.5)]",
 );
 
+/**
+ * A tab's target under a finger: 4px more above and below than is drawn.
+ *
+ * `before`, because the component's `after` is the `line` variant's
+ * underline. The first is the DS's own switch; the second is for the phone,
+ * whose layout is a finger's whatever the pointer reports.
+ */
+const TAB_REACH =
+  "pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:-inset-y-1";
+const TAB_REACH_ON = "before:absolute before:inset-x-0 before:-inset-y-1";
+
+/** A field that covers its group's 1px border, top and bottom. */
+const FIELD_REACH = "-my-px h-[calc(100%+2px)]";
+
 /** The gutter everything floating on the map shares. */
 const GUTTER = 16;
 
@@ -2703,17 +2718,30 @@ function ControlScreen({
   className,
   navSlot,
   layout,
+  coarse,
 }: {
   className?: string;
   navSlot?: React.ReactNode;
   layout: ControlLayout;
+  coarse: boolean;
 }) {
   const phone = layout === "phone";
   const tablet = layout === "tablet";
-  /* Below the desktop the screen is touched, whatever the pointer says: a
-     window dragged narrow on a laptop gets the tablet's 44px too, which
-     costs it nothing and saves a second set of sizes to keep true. */
-  const touch = layout !== "desktop";
+  /*
+   * Whether the controls are sized for a finger.
+   *
+   * The width chooses the ARRANGEMENT and the pointer chooses the SIZES,
+   * and they are two questions. A window dragged to 800px on a laptop is
+   * still worked with a mouse: given the tablet's 44px it drew a 52px tab
+   * strip beside filters the DS had left at 32, since the DS sizes by
+   * `pointer-coarse` and was never asked. So a tablet's arrangement gets a
+   * finger's sizes only under a finger.
+   *
+   * The phone is the exception, and stays one: its sheet, its rows and its
+   * buttons are drawn at 44px because that is the layout, not an
+   * adjustment to it.
+   */
+  const touch = phone || (tablet && coarse);
   const panelWidth = tablet ? PANEL_WIDTH_TABLET : PANEL_WIDTH;
   /* Where both side panels begin: under the rail's head, at the gutter. */
   const panelTop = GUTTER + (touch ? RAIL_HEAD_TOUCH : RAIL_HEAD) + GUTTER;
@@ -3916,31 +3944,54 @@ function ControlScreen({
   const [pane, setPane] = React.useState(PANE_OPEN);
 
   /*
-   * On a tablet the table opens at a little under half the height.
+   * How tall the table is until somebody says otherwise.
    *
-   * 260px is a strip of three rows under a map on a screen held upright,
-   * and the table is half of what this screen is for. 45%, which leaves the
-   * map tall enough for the card to open on it without scrolling -- unless
-   * that would push the headline tiles up into the key, which in a short
-   * frame it does: then it is as much as leaves the key, a gutter and the
-   * tiles standing clear of each other.
+   * On a tablet, a little under half the block: 260px is a strip of three
+   * rows under a map on a screen held upright, and the table is half of
+   * what this screen is for. 45% leaves the map tall enough for the card to
+   * open on it without scrolling. On a desktop, the 260 it has always been.
    *
-   * Measured, because the key is as tall as its rows. And `placed` keeps
-   * the dock's height transition off until this has run, or the table would
-   * open at 260 and be seen growing.
+   * It FOLLOWS the block's height, which it did not: it was worked out once,
+   * on the way in, so a block that was given more room afterwards -- a
+   * tablet turned round, a preview frame that grew -- kept the table it had
+   * opened with. Until the divider is dragged, that is: `chosen` is the
+   * reader's own height, and a resize only ever takes it back inside the
+   * bounds.
+   *
+   * `placed` keeps the dock's height transition off until this has run, or
+   * the table would open at 260 and be seen growing.
    */
+  const chosen = React.useRef(false);
   const [placed, setPlaced] = React.useState(false);
   React.useLayoutEffect(() => {
-    if (tablet) {
-      const height = root.current?.clientHeight ?? 0;
-      const key = keyColumn.current?.offsetHeight ?? 0;
-      const fits = height - DIVIDER - (GUTTER * 3 + key + CONTROLS_BAND);
-      if (height) {
-        setPane(Math.max(PANE_OPEN, Math.min(Math.round(height * 0.45), fits)));
-      }
-    }
+    const box = root.current;
+    if (!box) return;
+    const place = () => {
+      const height = box.clientHeight;
+      if (!height) return;
+      const most = Math.max(PANE_MIN, height - MAP_MIN);
+      setPane((now) =>
+        Math.min(
+          most,
+          chosen.current
+            ? now
+            : tablet
+              ? Math.max(PANE_OPEN, Math.round(height * 0.45))
+              : PANE_OPEN,
+        ),
+      );
+    };
+    place();
     const frame = requestAnimationFrame(() => setPlaced(true));
-    return () => cancelAnimationFrame(frame);
+    if (typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(frame);
+    }
+    const watch = new ResizeObserver(place);
+    watch.observe(box);
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   }, [tablet]);
 
   /* Re-anchor as the map moves, and only while a tip is up. */
@@ -4013,6 +4064,7 @@ function ControlScreen({
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { y: e.clientY, from: pane };
+      chosen.current = true;
       setDragging(true);
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -4090,7 +4142,7 @@ function ControlScreen({
     density: true,
     /* Two lines on a tablet: a one-line row is 29px, and the row's own
        button cannot be bigger than the row it is in. */
-    defaultDensity: tablet ? "expanded" : "compact",
+    defaultDensity: tablet && touch ? "expanded" : "compact",
     /* A tablet has 736px for seven columns. Who filed a case is the one a
        reader can do without until they open it, so it starts off there and
        is one tick away in the column menu. */
@@ -4621,31 +4673,40 @@ function ControlScreen({
        * One local departure comes with it, and it is owed back
        * to the DS -- see `SEEN_TAB`.
        *
-       * `h-13` under `pointer-coarse`, and it takes the
-       * important modifier to beat the component's own
+       * 44px under a finger, and it takes the important modifier
+       * to beat the component's own
        * `group-data-[orientation=horizontal]:h-8`, which is a
        * descendant selector and outranks a media query. VIP is
        * used on tablets in the field, and `fill` makes a tab
        * wide, not tall.
        *
-       * 13 and not 11 because the number has to clear the list's
-       * own `p-[3px]` and the trigger's `h-[calc(100%-1px)]`
-       * before it is a target: a 44px row leaves a 37px tab,
-       * which is the measurement that matters. 52 leaves 45.
+       * It was 52, so that the tab INSIDE it measured 44 once the
+       * list's `p-[3px]` and the trigger's `h-[calc(100%-1px)]`
+       * had come off -- and a 52px strip beside 44px buttons read
+       * as a mistake. Now the strip is the 44 everything beside
+       * it is, the tab is drawn at 37, and `TAB_REACH` gives it
+       * back the 4px above and below as target without drawing
+       * them.
        */}
       <TabsList
         fill
         /* The trough goes BELOW the panel in dark, not above it:
            see `SEEN_TAB`. */
         className={cn(
-          "pointer-coarse:h-13! dark:bg-background",
-          touch && "h-13!",
+          "pointer-coarse:h-11! dark:bg-background",
+          touch && "h-11!",
         )}
       >
-        <TabsTrigger value="key" className={SEEN_TAB}>
+        <TabsTrigger
+          value="key"
+          className={cn(SEEN_TAB, TAB_REACH, touch && TAB_REACH_ON)}
+        >
           {METRIC_LABEL[metric]}
         </TabsTrigger>
-        <TabsTrigger value="rules" className={SEEN_TAB}>
+        <TabsTrigger
+          value="rules"
+          className={cn(SEEN_TAB, TAB_REACH, touch && TAB_REACH_ON)}
+        >
           Regulations
         </TabsTrigger>
       </TabsList>
@@ -4933,7 +4994,7 @@ function ControlScreen({
                   <div className="flex shrink-0 items-center gap-2 px-4 pb-2">
                     {searching ? (
                       <>
-                        <InputGroup className="h-[46px] min-w-0 flex-1">
+                        <InputGroup className="h-11 min-w-0 flex-1">
                           <InputGroupAddon>
                             <Search />
                           </InputGroupAddon>
@@ -4948,7 +5009,7 @@ function ControlScreen({
                             aria-label="Search the list"
                             /* 16px, or iOS zooms the page to the field and
                                does not zoom back. */
-                            className="text-base"
+                            className={cn("text-base", FIELD_REACH)}
                           />
                         </InputGroup>
                         <Button
@@ -5312,9 +5373,7 @@ function ControlScreen({
               <InputGroup
                 className={cn(
                   "bg-card/95 w-full shadow-lg backdrop-blur",
-                  /* 46, not 44: the group's border is outside the field,
-                     and the field is the target. */
-                  touch && "h-[46px]",
+                  touch && "h-11",
                 )}
               >
                 <InputGroupAddon>
@@ -5322,6 +5381,11 @@ function ControlScreen({
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={searchBox}
+                  /* The field is the target and the group's border is
+                     outside it, which made a 44px group a 42px target and
+                     the group 46 to make up for it. Now the field stands
+                     over the border instead: 44 drawn, 44 to hit. */
+                  className={touch ? FIELD_REACH : undefined}
                   value={query}
                   role="combobox"
                   aria-expanded={suggesting}
@@ -6260,7 +6324,7 @@ function ControlScreen({
                                         >
                                           <Crosshair />
                                         </Button>
-                                        {touch ? null : (
+                                        {tablet ? null : (
                                           <Button
                                             variant="ghost"
                                             size="icon"
@@ -6988,6 +7052,19 @@ function useControlLayout(): ControlLayout | null {
   );
 }
 
+/** Whether the main pointer is a finger. The server says no. */
+function useCoarsePointer(): boolean {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia("(pointer: coarse)");
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(pointer: coarse)").matches,
+    () => false,
+  );
+}
+
 /**
  * The block. See the note at the top of the file for the three layouts.
  *
@@ -7002,9 +7079,15 @@ export function ControlWorkspace({
   navSlot?: React.ReactNode;
 }) {
   const layout = useControlLayout();
+  const coarse = useCoarsePointer();
   if (layout) {
     return (
-      <ControlScreen className={className} navSlot={navSlot} layout={layout} />
+      <ControlScreen
+        className={className}
+        navSlot={navSlot}
+        layout={layout}
+        coarse={coarse}
+      />
     );
   }
   /* The same box every layout will fill, so the page does not jump. */
