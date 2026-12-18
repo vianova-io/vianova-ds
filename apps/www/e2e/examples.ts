@@ -99,3 +99,38 @@ export const LIST_DETAIL_BLOCKS: string[] = NON_MAP_BLOCKS.filter(
   (b) => !NO_DETAIL_VIEW.includes(b),
 );
 export const MAP_BLOCKS: string[] = BLOCKS.filter((b) => !NON_MAP_BLOCKS.includes(b));
+
+/**
+ * Blocks whose pixels are pinned, not just crawled.
+ *
+ * These five are the ones that traded a plain page header for the 56px band.
+ * Nothing about that change was visible to any suite: the band is 56px where
+ * the header was 92px, so every list below it moved up 36px, and the only way
+ * to say so was a table of measurements in a pull request. A baseline says it
+ * in one image.
+ *
+ * The route is `/workspace/[slug]`, not the docs page. The docs page is an
+ * article -- an `h1`, the breakpoint frame, the install tabs, and a code block
+ * holding the block's ENTIRE source -- so its baseline would churn on every
+ * edit to the block, which is the opposite of a regression test. The bare
+ * route renders the block and nothing else.
+ *
+ * Measured at the config's 900x700: each of the five fills the viewport
+ * exactly (`scrollHeight` 700) and scrolls internally, so `fullPage` captures
+ * the frame rather than a tall strip. None of them puts a `canvas` in its
+ * default view -- the maps in `datahub` and `regulations` are behind a detail
+ * view -- so these baselines carry no WebGL. The mask stays anyway, so that
+ * surfacing a map in a list view cannot quietly mint a flaky baseline.
+ *
+ * Deliberately five and not all nine non-map blocks. The other four were not
+ * touched here, and enrolling them would mint baselines nobody has looked at,
+ * which is how a stale PNG gets frozen in. They are worth adding; they are
+ * worth adding on purpose.
+ */
+export const VISUAL_BLOCKS: string[] = [
+  "dashboard-workspace",
+  "datahub-workspace",
+  "feeds-workspace",
+  "regulations-workspace",
+  "reports-workspace",
+];
