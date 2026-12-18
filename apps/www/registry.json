@@ -428,6 +428,40 @@
       ]
     },
     {
+      "name": "sample-control",
+      "type": "registry:lib",
+      "title": "Sample Control",
+      "description": "Sample Control helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/sample-control.ts",
+          "type": "registry:lib",
+          "target": "@lib/sample-control.ts"
+        }
+      ],
+      "registryDependencies": [
+        "@vianova/category-style",
+        "@vianova/sample-control-city",
+        "@vianova/sample-datasets"
+      ]
+    },
+    {
+      "name": "sample-control-city",
+      "type": "registry:lib",
+      "title": "Sample Control City",
+      "description": "Sample Control City helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/sample-control-city.ts",
+          "type": "registry:lib",
+          "target": "@lib/sample-control-city.ts"
+        }
+      ],
+      "registryDependencies": [
+        "@vianova/zone-geometry"
+      ]
+    },
+    {
       "name": "sample-datasets",
       "type": "registry:lib",
       "title": "Sample Datasets",
@@ -785,25 +819,33 @@
       "description": "Control workspace layout, composed from Vianova components.",
       "dependencies": [
         "lucide-react",
-        "maplibre-gl"
+        "maplibre-gl",
+        "react-dom"
       ],
       "registryDependencies": [
+        "@vianova/basemap-switcher",
+        "@vianova/basemaps",
         "@vianova/bottom-tray",
         "@vianova/button",
         "@vianova/category-badge",
         "@vianova/category-style",
         "@vianova/checkbox",
+        "@vianova/copy-button",
         "@vianova/css-color",
         "@vianova/data-state",
         "@vianova/dialog",
-        "@vianova/dropdown-menu",
         "@vianova/facet-filter",
         "@vianova/field",
+        "@vianova/floating-panel",
         "@vianova/input",
+        "@vianova/input-group",
         "@vianova/map-canvas",
+        "@vianova/map-controls",
         "@vianova/native-select",
         "@vianova/radio-group",
         "@vianova/rule-type-icon",
+        "@vianova/sample-control",
+        "@vianova/sample-control-city",
         "@vianova/sample-datasets",
         "@vianova/sample-regulations",
         "@vianova/segmented-control",
@@ -812,10 +854,13 @@
         "@vianova/status-badge",
         "@vianova/table",
         "@vianova/table-card",
+        "@vianova/table-settings",
+        "@vianova/tabs",
         "@vianova/textarea",
         "@vianova/timeline",
         "@vianova/toggle",
         "@vianova/tool-band",
+        "@vianova/tooltip",
         "@vianova/use-category-point-layer",
         "@vianova/use-sticky-state",
         "@vianova/utils",

@@ -29,6 +29,15 @@ export type ViewColumn = {
 /** How a list writes its dates: how long ago, or the day and time. */
 export type DateDisplay = "relative" | "exact";
 
+/** How much of itself a row shows: one line, or every line it has. */
+export type Density = "compact" | "expanded";
+
+/** A field a list can be gathered by. */
+export type GroupOption = { id: string; label: string };
+
+/** What `grouping` holds when the list is one run of rows. */
+export const UNGROUPED = "none";
+
 /**
  * How one person wants to look at one list, and the menu that sets it.
  *
@@ -45,6 +54,12 @@ export type DateDisplay = "relative" | "exact";
  * - **Dates.** An age is right for scanning what is recent and wrong for an
  *   audit, where "3 d ago" has to be turned back into a date. The reader
  *   knows which they are doing; the list does not.
+ * - **Grouping.** The same rows, gathered by a field. It answers "how many of
+ *   these are mine" without a second screen, and it is a view and not a
+ *   filter: nothing leaves the list, it only arrives in piles.
+ * - **Density.** Whether a row shows its second line. Expanded is for reading
+ *   a few, compact for scanning many, and both are the same rows -- which is
+ *   why this is here and not a pair of tabs over the table.
  *
  * A menu and not a popover of form controls, because every item is a single
  * toggle or a single choice and the menu roles say exactly that. It stays
@@ -63,6 +78,11 @@ export function TableSettings({
   onSelectingChange,
   dates,
   onDatesChange,
+  grouping,
+  groupOptions,
+  onGroupingChange,
+  density,
+  onDensityChange,
   changed,
   onReset,
   label = "Table settings",
@@ -78,6 +98,14 @@ export function TableSettings({
   /** Omit both for a list with no dates in it. */
   dates?: DateDisplay;
   onDatesChange?: (dates: DateDisplay) => void;
+  /** The field the rows are gathered by, or `UNGROUPED`. */
+  grouping?: string;
+  /** The fields worth gathering by. Omit, with the two above, for no grouping. */
+  groupOptions?: GroupOption[];
+  onGroupingChange?: (id: string) => void;
+  /** Omit both for a list whose rows are one line whatever happens. */
+  density?: Density;
+  onDensityChange?: (density: Density) => void;
   /** Anything differs from how the list opens. Marks the button. */
   changed?: boolean;
   onReset?: () => void;
@@ -88,6 +116,12 @@ export function TableSettings({
   const hasSelection = selecting !== undefined && onSelectingChange;
   const hasColumns = columns && columns.length > 0 && onToggleColumn;
   const hasDates = dates !== undefined && onDatesChange;
+  const hasGrouping =
+    grouping !== undefined &&
+    groupOptions &&
+    groupOptions.length > 0 &&
+    onGroupingChange;
+  const hasDensity = density !== undefined && onDensityChange;
 
   return (
     <DropdownMenu>
@@ -146,6 +180,51 @@ export function TableSettings({
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuGroup>
+            {hasGrouping || hasDensity || hasDates ? (
+              <DropdownMenuSeparator />
+            ) : null}
+          </>
+        ) : null}
+
+        {hasGrouping ? (
+          <>
+            <DropdownMenuRadioGroup
+              value={grouping}
+              onValueChange={(value: string) => onGroupingChange(value)}
+            >
+              <DropdownMenuLabel>Group by</DropdownMenuLabel>
+              {/* The off switch is a value in the list, not a separate row:
+                  grouping is one choice with one answer at a time, and "no
+                  grouping" is one of the answers. */}
+              <DropdownMenuRadioItem value={UNGROUPED}>
+                Nothing
+              </DropdownMenuRadioItem>
+              {groupOptions.map((option) => (
+                <DropdownMenuRadioItem key={option.id} value={option.id}>
+                  {option.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            {hasDensity || hasDates ? <DropdownMenuSeparator /> : null}
+          </>
+        ) : null}
+
+        {hasDensity ? (
+          <>
+            <DropdownMenuRadioGroup
+              value={density}
+              onValueChange={(value: string) =>
+                onDensityChange(value as Density)
+              }
+            >
+              <DropdownMenuLabel>Rows</DropdownMenuLabel>
+              <DropdownMenuRadioItem value="compact">
+                Compact
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="expanded">
+                Expanded
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
             {hasDates ? <DropdownMenuSeparator /> : null}
           </>
         ) : null}
@@ -191,6 +270,10 @@ export function TableSettings({
  * values itself and passes them to `TableSettings` directly.
  *
  * The split is deliberate, and `useStickyState` is the other half of it:
+ * Grouping and density live here with the rest: both are ways of looking,
+ * both are cheap to undo, and both are forgotten between visits for the same
+ * reason a hidden column is.
+ *
  * **filters persist, the view does not.** A reader who filtered to one
  * operator and came back expects that filter still on — two cities asked for
  * it — while one who hid a column for a minute does not expect the column
@@ -203,20 +286,40 @@ export function useTableView(
   {
     selection = false,
     dates: withDates = false,
-  }: { selection?: boolean; dates?: boolean } = {},
+    groups,
+    density: withDensity = false,
+    defaultDensity = "expanded",
+  }: {
+    selection?: boolean;
+    dates?: boolean;
+    /** The fields this list can be gathered by. Omit for no grouping. */
+    groups?: GroupOption[];
+    density?: boolean;
+    defaultDensity?: Density;
+  } = {},
 ) {
   const [selecting, setSelecting] = React.useState(false);
   const [hidden, setHidden] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [dates, setDates] = React.useState<DateDisplay>("relative");
+  const [grouping, setGrouping] = React.useState<string>(UNGROUPED);
+  const [density, setDensity] = React.useState<Density>(defaultDensity);
 
-  const changed = selecting || hidden.size > 0 || dates !== "relative";
+  const changed =
+    selecting ||
+    hidden.size > 0 ||
+    dates !== "relative" ||
+    grouping !== UNGROUPED ||
+    density !== defaultDensity;
 
   return {
     /** Tick boxes are showing. Always false without `selection`. */
     selecting: selection && selecting,
     dates,
+    /** The field the rows are gathered by. `UNGROUPED` when they are not. */
+    grouping: groups ? grouping : UNGROUPED,
+    density: withDensity ? density : defaultDensity,
     /** Whether a column is on screen. */
     shows: (id: string) => !hidden.has(id),
     /** Spread onto `TableSettings`. */
@@ -234,11 +337,17 @@ export function useTableView(
         ? { selecting, onSelectingChange: setSelecting }
         : {}),
       ...(withDates ? { dates, onDatesChange: setDates } : {}),
+      ...(groups
+        ? { grouping, groupOptions: groups, onGroupingChange: setGrouping }
+        : {}),
+      ...(withDensity ? { density, onDensityChange: setDensity } : {}),
       changed,
       onReset: () => {
         setSelecting(false);
         setHidden(new Set());
         setDates("relative");
+        setGrouping(UNGROUPED);
+        setDensity(defaultDensity);
       },
     },
   };

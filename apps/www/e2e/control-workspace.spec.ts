@@ -7,29 +7,25 @@ import { settle } from "./examples";
  * The Control page's journeys, driven end to end.
  *
  * The crawls -- a11y, focus ring, touch floor, responsive -- all look at the
- * page as it opens. Everything this page is for happens after that: a held
- * report is sent, an operator answers, a controller reports a vehicle. So
- * each test here finishes one of those and reads the result back, per role,
- * because the roles are the design: the same report offers four different
- * things to four different people.
+ * page as it opens. Everything this page is for happens after that, so each
+ * test here finishes one journey and reads the result back.
  *
- * The phone tests go through the sheet's rows, which is how a case is opened
- * on a phone. One desktop test goes through the map, because a mark that
- * draws and cannot be tapped passes every other suite in this folder.
+ * The block is two layouts. Below 1024px it is the sheet: a held report is
+ * sent, an operator answers, a controller reads a case -- per role, because
+ * there the roles are the design. The phone tests go through the sheet's
+ * rows, which is how a case is opened on a phone.
+ *
+ * From 1024px it is the desktop workspace, which reads the whole fleet: a
+ * headline tile chooses what the map and the table are about, a row opens a
+ * vehicle's card, the key takes a regulation type off the map. Those are the
+ * desktop tests. The desktop has no report form yet, so nothing here files or
+ * manages a report above 1024px.
  */
 
 const BLOCKING = new Set(["serious", "critical"]);
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
-
-/** Must match `CENTER` and `ZOOM` in the block. */
-const CENTER: [number, number] = [-9.1392, 38.7133];
-const ZOOM = 15.2;
-/** MapLibre's tile size, which sets the scale `project` works in. */
-const TILE = 512;
-/** LIS-159, the held citizen report. Must match `SAMPLE_REPORTS`. */
-const PENDING: [number, number] = [-9.1385, 38.7118];
 
 async function open(page: Page) {
   await page.goto("/blocks/control-workspace");
@@ -44,16 +40,6 @@ const row = (root: Locator, caseNumber: string) =>
 
 const viewAs = (root: Locator, role: string) =>
   root.getByLabel("View as").selectOption(role);
-
-/** Web Mercator at the block's zoom: the arithmetic MapLibre does. */
-function project([lon, lat]: readonly [number, number]) {
-  const scale = TILE * 2 ** ZOOM;
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return {
-    x: ((lon + 180) / 360) * scale,
-    y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
-  };
-}
 
 async function expectNoBlockingViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -183,73 +169,86 @@ test.describe("on a phone", () => {
 test.describe("on a desktop", () => {
   test.use({ viewport: DESKTOP });
 
-  test("a report tapped on the map can be managed from there", async ({ page }) => {
+  async function openDesktop(page: Page) {
     const root = await open(page);
-    const canvas = root.locator("canvas.maplibregl-canvas");
-    await canvas.waitFor();
-    // The report layer is added once the style and the theme colours are in.
-    await page.waitForTimeout(2_500);
+    await expect(root).toHaveAttribute("data-layout", "desktop");
+    // The rows are the last thing in: the fleet is generated, then windowed.
+    await root.locator("[data-slot=table] tbody tr").first().waitFor();
+    return root;
+  }
 
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error("the map canvas never laid out");
-    const centre = project(CENTER);
-    const point = project(PENDING);
-    await page.mouse.click(
-      box.x + box.width / 2 + (point.x - centre.x),
-      box.y + box.height / 2 + (point.y - centre.y),
+  const tile = (root: Locator, name: string) =>
+    root.locator("button[aria-pressed]").filter({ hasText: new RegExp(`^${name}`) });
+
+  test("it opens on the whole fleet, and says how much of it is drawn", async ({ page }) => {
+    const root = await openDesktop(page);
+
+    await expect(tile(root, "Fleet size")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(root, "Fleet size")).toContainText("3,200");
+    // The count line is the truth about the table: all of them match, and a
+    // page of them is in the document.
+    await expect(root.getByRole("status")).toContainText("3,200 of 3,200 devices");
+    await expect(root.locator("[data-slot=table] tbody tr[aria-selected]")).toHaveCount(0);
+    await expect(root.locator("canvas.maplibregl-canvas")).toBeVisible();
+  });
+
+  test("a headline tile changes what the table lists and what the key counts", async ({ page }) => {
+    const root = await openDesktop(page);
+
+    await tile(root, "Infringements").click();
+    await expect(tile(root, "Infringements")).toHaveAttribute("aria-pressed", "true");
+    await expect(tile(root, "Fleet size")).toHaveAttribute("aria-pressed", "false");
+
+    // The key's first tab is named after the tile, and the table narrows to
+    // the vehicles breaking a rule -- with the column that says which rule.
+    await expect(root.getByRole("tab").first()).toHaveText("Infringements");
+    await expect(root.getByRole("status")).toContainText("27 of 3,200 devices");
+    await expect(root.getByRole("menuitem", { name: /^Regulation/ })).toBeVisible();
+  });
+
+  test("a row opens the vehicle's card, and closing it lets go", async ({ page }) => {
+    const root = await openDesktop(page);
+
+    const first = root.locator("[data-slot=table] tbody tr").first();
+    const locate = first.getByRole("button", { name: /^Show .+ on the map$/ });
+    const plate = ((await locate.getAttribute("aria-label")) ?? "").replace(
+      /^Show (.+) on the map$/,
+      "$1",
     );
+    expect(plate).not.toBe("");
+    await first.click();
 
-    const card = root.locator("[data-slot=control-selection]");
-    await expect(card).toContainText("LIS-159");
-    await card.getByRole("button", { name: "Manage report" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Manage reported device · LIS-159" }),
-    ).toBeVisible();
+    const card = root.getByRole("region", { name: `${plate}, details` });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Report device" })).toBeVisible();
+
+    await card.getByRole("button", { name: `Close ${plate}` }).click();
+    await expect(card).toHaveCount(0);
   });
 
-  test("a controller reports a vehicle, and it cannot be reported twice", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "controller");
-    await root.locator('label[title="Vehicles"]').click();
+  test("the key takes a regulation type off the map, and puts it back", async ({ page }) => {
+    const root = await openDesktop(page);
 
-    const table = root.locator("[data-slot=control-table]");
-    // The first vehicle that can still be reported: one with no open case.
-    const vehicleRow = table
-      .getByRole("row")
-      .filter({ has: page.getByRole("button", { name: /^Report / }) })
-      .first();
-    await vehicleRow.waitFor();
-    const vehicleId = (await vehicleRow.getByRole("cell").first().innerText()).trim();
-    await vehicleRow.getByRole("button", { name: /^Report / }).click();
+    await root.getByRole("tab", { name: "Regulations" }).click();
+    const panel = root.getByRole("tabpanel");
+    const noGo = panel.locator("button[aria-pressed]").filter({ hasText: /^No go/ });
+    const all = panel.locator("button[aria-pressed]").filter({ hasText: /^All regulations/ });
 
-    const form = page.getByRole("dialog", { name: "Report device" });
-    await form.getByRole("button", { name: /^Send to/ }).click();
-    await expect(form.getByText("Choose a reason.")).toBeVisible();
-    await form.getByRole("radio", { name: "Improper parking" }).click();
-    await form.getByRole("button", { name: /^Send to/ }).click();
+    await expect(noGo).toHaveAttribute("aria-pressed", "true");
+    await noGo.click();
+    await expect(noGo).toHaveAttribute("aria-pressed", "false");
+    // One type off is neither all nor none, and the row that sums them says so.
+    await expect(all).toHaveAttribute("aria-pressed", "mixed");
 
-    // The new case opens, numbered after the last one.
-    const report = page.getByRole("dialog", { name: /Manage reported device · LIS-186/ });
-    await expect(report).toBeVisible();
-    await expect(report.getByText("Reported by You")).toBeVisible();
-    await page.keyboard.press("Escape");
-
-    // The vehicle now carries its case and has no Report button.
-    const reported = table.getByRole("row").filter({ hasText: vehicleId });
-    await expect(reported).toContainText("LIS-186");
-    await expect(reported.getByRole("button", { name: /^Report / })).toHaveCount(0);
+    await all.click();
+    await expect(noGo).toHaveAttribute("aria-pressed", "true");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("an operator marks several reports as seen in one go", async ({ page }) => {
-    const root = await open(page);
-    await viewAs(root, "operator");
-
-    await root.getByRole("checkbox", { name: "Select LIS-160" }).click();
-    await root.getByRole("checkbox", { name: "Select LIS-182" }).click();
-    await root.getByRole("button", { name: "Mark as seen" }).click();
-
-    const table = root.locator("[data-slot=control-table]");
-    await expect(table.getByRole("row").filter({ hasText: "LIS-160" })).toContainText("Seen");
-    await expect(table.getByRole("row").filter({ hasText: "LIS-182" })).toContainText("Seen");
+  test("the desktop has no blocking accessibility violations, card open", async ({ page }) => {
+    const root = await openDesktop(page);
+    await root.locator("[data-slot=table] tbody tr").first().click();
+    await expect(root.getByRole("region", { name: /, details$/ })).toBeVisible();
+    await expectNoBlockingViolations(page);
   });
 });
