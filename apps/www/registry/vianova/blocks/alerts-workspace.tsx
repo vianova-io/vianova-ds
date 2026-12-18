@@ -36,10 +36,19 @@
  * - **The e-mail is the one we already send.** Not redesigned here. The
  *   preview is a frame around it, with how many vehicles it would list now.
  * - **A no-parking alert starts on its rule.** The "Alerts" switch on a
- *   no-parking rule, in Regulations, makes a row here marked Reported device.
- *   What it watches stays the rule's; who hears about it and whether it is on
- *   are handled here, like any other alert. The rows follow the switches:
- *   see `reconcileRuleAlerts`.
+ *   no-parking rule, in Regulations, makes a row here whose Source reads
+ *   Regulations. What it watches stays the rule's; who hears about it and
+ *   whether it is on are handled here, like any other alert. The rows follow
+ *   the switches: see `reconcileRuleAlerts`.
+ * - **Where an alert comes from is a column.** Source says Regulations or
+ *   Alerts on every row. It was a "Reported device" badge under the name;
+ *   Katell's note of 30 Nov is that the row is the regulation's, so it is
+ *   named after the tool that made it, and that a label belongs in a column
+ *   of its own, where it can be hidden, and later sorted or filtered on.
+ * - **Only an admin or its creator deletes an alert.** Katell, 30 Nov: nobody
+ *   else should be able to. `role` says which the viewer is; an alert they
+ *   may not delete has no bin, cannot be ticked, and has no Delete in its
+ *   editor. Every delete asks first, one alert or a ticked batch.
  * - **Filters are the dataset's columns.** Vehicle type and operator have
  *   their own pickers because nearly every alert uses them; any other column
  *   of the data being watched can be filtered on with the house filter
@@ -171,7 +180,7 @@ import {
   type StatusTone,
 } from "@/registry/vianova/patterns/status-badge";
 import { TableCard } from "@/registry/vianova/patterns/table-card";
-import { TagInput } from "@/registry/vianova/patterns/tag-input";
+import { Tag, TagInput } from "@/registry/vianova/patterns/tag-input";
 import {
   ToolBand,
   ToolBandBack,
@@ -558,8 +567,8 @@ export function alertableRules(
  *
  * The switch is the truth: it is on the rule, in Regulations, and that is the
  * only place it is turned on or off. So a rule whose switch is on has a
- * Reported device row here, and a row whose rule has been switched off -- or
- * deleted -- is gone. Rows that already exist are kept as they are, with the
+ * row here, with Regulations as its source, and a row whose rule has been
+ * switched off -- or deleted -- is gone. Rows that already exist are kept as they are, with the
  * recipients and the on/off someone set on this page.
  *
  * A row made here starts with every operator's mailbox as its recipients:
@@ -2604,6 +2613,7 @@ function AlertEditor({
   zonesLoading,
   watchable,
   navSlot,
+  deletable,
   onSave,
   onDelete,
   onClose,
@@ -2614,6 +2624,8 @@ function AlertEditor({
   saved?: Alert;
   initialDraft: Alert;
   isNew: boolean;
+  /** Whether the viewer may delete this alert. See `canDeleteAlert`. */
+  deletable: boolean;
   /** The draft came from a sentence, so it says to check it. */
   drafted: boolean;
   scope: string;
@@ -2874,12 +2886,7 @@ function AlertEditor({
                           {found?.regulation.name ?? "Regulations"}
                         </span>
                       </span>
-                      <Badge
-                        variant="outline"
-                        className="border-info-ink/30 bg-info/10 text-info-ink shrink-0 text-[11px] font-normal"
-                      >
-                        Reported device
-                      </Badge>
+                      <Tag className="shrink-0">Regulations</Tag>
                     </div>
                     <p className="text-muted-foreground text-sm">
                       This alert comes from the rule. A vehicle in its zones
@@ -3177,7 +3184,7 @@ function AlertEditor({
                 data-slot="alert-save-bar"
                 className="bg-background flex flex-wrap items-center gap-2 border-t p-3"
               >
-                {!isNew && !fromRule ? (
+                {!isNew && deletable ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -3798,6 +3805,7 @@ function SentLogDialog({
 /** What the alerts list can show. Name and On are what make it a list. */
 const ALERT_COLUMNS: ViewColumn[] = [
   { id: "name", label: "Name", locked: true },
+  { id: "source", label: "Source" },
   { id: "createdBy", label: "Created by" },
   { id: "created", label: "Created" },
   { id: "sentTo", label: "Sent to" },
@@ -3805,9 +3813,31 @@ const ALERT_COLUMNS: ViewColumn[] = [
   { id: "on", label: "On", locked: true },
 ];
 
+/** The tool an alert was made in. A rule's alert is the regulation's. */
+const sourceOf = (alert: Alert) =>
+  alert.kind === "report" ? "Regulations" : "Alerts";
+
+export type AlertsRole = "admin" | "member";
+
+const ROLE_LABELS: Record<AlertsRole, string> = {
+  admin: "Admin",
+  member: "Member",
+};
+
 /**
- * The list, on Katell's columns: Name, Created by, Created, Sent to, Last
- * sent, On.
+ * Who may delete an alert: an admin, or the person who made it.
+ *
+ * A rule's alert is nobody's to delete here. It goes when its switch does, on
+ * the rule.
+ */
+export function canDeleteAlert(alert: Alert, role: AlertsRole) {
+  if (alert.kind !== "alert") return false;
+  return role === "admin" || alert.mine === true;
+}
+
+/**
+ * The list, on Katell's columns: Name, Source, Created by, Created, Sent to,
+ * Last sent, On.
  *
  * It opens with no tick boxes. An alert is switched off far more often than it
  * is deleted, the switch is already on the row, and so the first column is the
@@ -3828,10 +3858,13 @@ function AlertList({
   onToggle,
   onDelete,
   onPerson,
+  canDelete,
 }: {
   alerts: Alert[];
   contacts: Map<string, Contact>;
   rules: Map<string, { rule: Rule; regulation: Regulation }>;
+  /** Whether the viewer may delete this alert. */
+  canDelete: (alert: Alert) => boolean;
   status: "ready" | "loading" | "error";
   scope: string;
   onRetry?: () => void;
@@ -3851,8 +3884,9 @@ function AlertList({
   const view = useTableView(ALERT_COLUMNS, { selection: true, dates: true });
   const selecting = view.selecting;
   const [selected, setSelected] = React.useState<string[]>([]);
-  /** The alert whose bin was pressed, while it waits to be confirmed. */
-  const [binning, setBinning] = React.useState<string | null>(null);
+  /** What Delete was pressed on -- a row's bin, or the ticked rows -- while
+      it waits to be confirmed. */
+  const [binning, setBinning] = React.useState<string[] | null>(null);
   // Tick boxes put away take their ticks with them.
   React.useEffect(() => {
     if (!selecting) setSelected([]);
@@ -3883,10 +3917,11 @@ function AlertList({
     setSelected((cur) => cur.filter((id) => visible.some((a) => a.id === id)));
   }, [visible]);
 
-  // Report rules cannot be deleted from here, so they are never part of a
-  // batch: a Delete that silently skipped half the ticks would be worse than
-  // one that cannot tick them.
-  const deletable = visible.filter((a) => a.kind === "alert");
+  // A rule's alert cannot be deleted from here, and somebody else's cannot be
+  // deleted by a member, so neither is ever part of a batch: a Delete that
+  // silently skipped half the ticks would be worse than one that cannot tick
+  // them.
+  const deletable = visible.filter(canDelete);
   const allTicked =
     deletable.length > 0 && selected.length === deletable.length;
   const someTicked = selected.length > 0 && !allTicked;
@@ -3935,10 +3970,9 @@ function AlertList({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              onDelete(selected);
-              setSelected([]);
-            }}
+            // Asks first, like the bin on a row: the ticks are the easier
+            // of the two to get wrong.
+            onClick={() => setBinning(selected)}
           >
             <Trash2 data-icon="inline-start" />
             Delete
@@ -4010,10 +4044,10 @@ function AlertList({
            * rest from collapsing on a tablet; below it the table scrolls
            * sideways rather than cutting every name to three words.
            */}
-          <Table inset className="min-w-[64rem] table-fixed">
+          <Table inset className="min-w-[68rem] table-fixed">
             <caption className="sr-only">
-              Alerts in {scope}, newest first. An alert made by a no-parking
-              rule is marked Reported device.
+              Alerts in {scope}, newest first. Source says where each was
+              made: an alert made by a no-parking rule reads Regulations.
             </caption>
             <TableHeader>
               <TableRow>
@@ -4033,8 +4067,11 @@ function AlertList({
                   </TableHead>
                 ) : null}
                 <TableHead>Name</TableHead>
+                {view.shows("source") ? (
+                <TableHead className="w-28">Source</TableHead>
+                ) : null}
                 {view.shows("createdBy") ? (
-                <TableHead className="w-56">Created by</TableHead>
+                <TableHead className="w-48">Created by</TableHead>
                 ) : null}
                 {view.shows("created") ? (
                 <TableHead
@@ -4046,10 +4083,10 @@ function AlertList({
                 </TableHead>
                 ) : null}
                 {view.shows("sentTo") ? (
-                <TableHead className="w-64">Sent to</TableHead>
+                <TableHead className="w-56">Sent to</TableHead>
                 ) : null}
                 {view.shows("lastSent") ? (
-                <TableHead className={view.dates === "exact" ? "w-40" : "w-32"}>
+                <TableHead className={view.dates === "exact" ? "w-40" : "w-28"}>
                   Last sent
                 </TableHead>
                 ) : null}
@@ -4071,6 +4108,11 @@ function AlertList({
                       <TableCell>
                         <Skeleton className="h-4 w-3/4" />
                       </TableCell>
+                      {view.shows("source") ? (
+                        <TableCell>
+                          <Skeleton className="h-5 w-16 rounded-md" />
+                        </TableCell>
+                      ) : null}
                       <TableCell>
                         <Skeleton className="h-4 w-24" />
                       </TableCell>
@@ -4090,6 +4132,7 @@ function AlertList({
                   ))
                 : visible.map((alert) => {
                     const report = alert.kind === "report";
+                    const mayDelete = canDelete(alert);
                     const ticked = selected.includes(alert.id);
                     const by = author(alert.createdBy);
                     return (
@@ -4101,14 +4144,16 @@ function AlertList({
                           <TableCell>
                             <Checkbox
                               checked={ticked}
-                              disabled={report}
+                              disabled={!mayDelete}
                               onCheckedChange={() =>
                                 setSelected((cur) => toggle(cur, alert.id))
                               }
                               aria-label={
                                 report
                                   ? `${alert.name} is removed on its rule, in Regulations`
-                                  : `Select ${alert.name}`
+                                  : mayDelete
+                                    ? `Select ${alert.name}`
+                                    : `${alert.name} can be deleted by ${alert.createdBy} or an admin`
                               }
                               // Not decoration: Tab scrolls a focused row
                               // flush with the workspace's edge, and the ring
@@ -4118,33 +4163,30 @@ function AlertList({
                           </TableCell>
                         ) : null}
                         <TableCell>
-                          {/* The badge goes under the name, not beside it: the
-                              column is the narrowest on a full table, and a
-                              badge on the same line left "No parking · Hist…"
-                              where the whole name fits. */}
-                          <span className="flex min-w-0 flex-col items-start gap-1">
+                          <span className="flex min-w-0">
                             <button
                               type="button"
                               onClick={() => onOpen(alert.id)}
                               data-slot="alert-open-link"
+                              // Source took room from this column, so a long
+                              // name can be cut where it used to fit.
+                              title={alert.name}
                               className="hover:text-primary-ink focus-visible:ring-ring min-w-0 scroll-m-1 truncate rounded text-left text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
                             >
                               {alert.name}
                             </button>
-                            {report ? (
-                              /* Tinted with --info, the same trio the
-                                 regulations row gives Public: reused rather
-                                 than re-chosen, because that combination
-                                 already passes AA as text in both themes. */
-                              <Badge
-                                variant="outline"
-                                className="border-info-ink/30 bg-info/10 text-info-ink shrink-0 text-[11px] font-normal"
-                              >
-                                Reported device
-                              </Badge>
-                            ) : null}
                           </span>
                         </TableCell>
+                        {view.shows("source") ? (
+                        <TableCell>
+                          {/* The same grey tag whichever it is. The word is
+                              the difference; a tint on one of two values
+                              would say one of them is a warning. */}
+                          <Tag data-slot="alert-source" data-source={alert.kind}>
+                            {sourceOf(alert)}
+                          </Tag>
+                        </TableCell>
+                        ) : null}
                         {view.shows("createdBy") ? (
                         <TableCell>
                           <PersonCell
@@ -4246,9 +4288,11 @@ function AlertList({
                                 row, because deleting one alert should not
                                 need Select rows first; confirmed, because it
                                 sits a finger's width from the switch. */}
-                            {report ? (
+                            {!mayDelete ? (
                               // A rule's alert goes when its switch does, on
-                              // the rule. The gap keeps the switches in line.
+                              // the rule; somebody else's is theirs or an
+                              // admin's to delete. No bin either way, and
+                              // the gap keeps the switches in line.
                               <span aria-hidden className="size-8 shrink-0" />
                             ) : (
                               <Button
@@ -4257,7 +4301,7 @@ function AlertList({
                                 size="icon-sm"
                                 aria-label={`Delete ${alert.name}`}
                                 data-slot="alert-delete"
-                                onClick={() => setBinning(alert.id)}
+                                onClick={() => setBinning([alert.id])}
                                 className="text-muted-foreground hover:text-destructive-ink shrink-0 scroll-m-1"
                               >
                                 <Trash2 />
@@ -4287,13 +4331,26 @@ function AlertList({
         onOpenChange={(next) => {
           if (!next) setBinning(null);
         }}
-        title={`Delete ${alerts.find((a) => a.id === binning)?.name ?? "this alert"}?`}
-        description="It stops sending e-mails, and it cannot be brought back."
-        confirmLabel="Delete alert"
+        title={
+          binning && binning.length > 1
+            ? `Delete ${binning.length} alerts?`
+            : `Delete ${alerts.find((a) => a.id === binning?.[0])?.name ?? "this alert"}?`
+        }
+        description={
+          binning && binning.length > 1
+            ? "They stop sending e-mails, and they cannot be brought back."
+            : "It stops sending e-mails, and it cannot be brought back."
+        }
+        confirmLabel={
+          binning && binning.length > 1
+            ? `Delete ${binning.length} alerts`
+            : "Delete alert"
+        }
         destructive
         onConfirm={() => {
-          if (binning) onDelete([binning]);
+          if (binning) onDelete(binning);
           setBinning(null);
+          setSelected([]);
         }}
       />
 
@@ -5137,16 +5194,22 @@ function RecipientList({
                       {theirs.length === 0 ? (
                         <span className="text-muted-foreground">none</span>
                       ) : (
-                        <span className="flex flex-wrap gap-x-1.5 gap-y-0.5">
-                          {theirs.map((alert, i) => (
+                        /* The dialog's chips, without their remove
+                           button: one way to draw "the alerts someone gets",
+                           in the field and in the table. Still pressable --
+                           a tag opens its alert. */
+                        <span className="flex flex-wrap gap-1">
+                          {theirs.map((alert) => (
                             <button
                               key={alert.id}
                               type="button"
+                              data-slot="recipient-alert"
                               onClick={() => onOpenAlert(alert.id)}
-                              className="hover:text-primary-ink focus-visible:ring-ring max-w-full scroll-m-1 rounded text-left text-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+                              className="group/tag focus-visible:ring-ring inline-flex max-w-full min-w-0 scroll-m-1 rounded-md focus-visible:ring-2 focus-visible:outline-none"
                             >
-                              {alert.name}
-                              {i < theirs.length - 1 ? "," : ""}
+                              <Tag className="group-hover/tag:bg-muted-foreground/20 transition-colors">
+                                {alert.name}
+                              </Tag>
                             </button>
                           ))}
                         </span>
@@ -5224,6 +5287,8 @@ export function AlertsWorkspace({
   watchable = PICKABLE_WATCHES,
   status = "ready",
   scope = "Munich",
+  role: initialRole = "admin",
+  roleSwitch = true,
   navSlot,
   onRetry,
   onSave,
@@ -5233,6 +5298,17 @@ export function AlertsWorkspace({
   alerts?: Alert[];
   contacts?: Contact[];
   regulations?: Regulation[];
+  /**
+   * Who is looking. An admin deletes any alert; a member only the ones they
+   * made (`Alert.mine`). The host knows who is signed in and passes it; the
+   * default is the admin's page, which shows every control there is.
+   */
+  role?: AlertsRole;
+  /**
+   * The "View as" control in the band. The demo's own, as on the Control
+   * page: a host knows who is signed in, passes `role` and switches this off.
+   */
+  roleSwitch?: boolean;
   /**
    * What this scope has the data to watch. A suggestion or a measure whose
    * data the scope lacks is not offered, rather than offered and failing.
@@ -5277,6 +5353,7 @@ export function AlertsWorkspace({
   const [createCount, setCreateCount] = React.useState(0);
   const [drafts, setDrafts] = React.useState<Record<string, Alert>>({});
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [role, setRole] = React.useState(initialRole);
 
   const [zones, setZones] = React.useState<PickerZone[]>([]);
   const [zonesLoading, setZonesLoading] = React.useState(true);
@@ -5396,6 +5473,7 @@ export function AlertsWorkspace({
               zonesLoading={zonesLoading}
               watchable={watchable}
               navSlot={navSlot}
+              deletable={canDeleteAlert(editing, role)}
               onOpenRegulation={onOpenRegulation}
               onZonesCreated={(made) =>
                 setZones((all) => [
@@ -5464,18 +5542,37 @@ export function AlertsWorkspace({
               nav={navSlot}
               title="Alerts"
               actions={
-                // The band's one action is the thing this view makes.
-                section === "recipients" ? (
-                  <Button onClick={() => setRecipientDialog({ kind: "add" })}>
-                    <Plus data-icon="inline-start" />
-                    Add recipient
-                  </Button>
-                ) : (
-                  <Button onClick={create}>
-                    <Plus data-icon="inline-start" />
-                    Create alert
-                  </Button>
-                )
+                <>
+                  {roleSwitch ? (
+                    <NativeSelect
+                      aria-label="View as"
+                      // Not on a phone: beside the band's action it left the
+                      // title three letters, and it is the demo's control,
+                      // not the page's.
+                      className="w-28 max-sm:hidden [&_select]:h-11 lg:[&_select]:h-9 lg:pointer-coarse:[&_select]:h-11"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as AlertsRole)}
+                    >
+                      {(Object.keys(ROLE_LABELS) as AlertsRole[]).map((value) => (
+                        <NativeSelectOption key={value} value={value}>
+                          {ROLE_LABELS[value]}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  ) : null}
+                  {/* The band's one action is the thing this view makes. */}
+                  {section === "recipients" ? (
+                    <Button onClick={() => setRecipientDialog({ kind: "add" })}>
+                      <Plus data-icon="inline-start" />
+                      Add recipient
+                    </Button>
+                  ) : (
+                    <Button onClick={create}>
+                      <Plus data-icon="inline-start" />
+                      Create alert
+                    </Button>
+                  )}
+                </>
               }
             />
             <div className="mx-auto flex min-h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col gap-4 p-4 md:p-6">
@@ -5521,6 +5618,7 @@ export function AlertsWorkspace({
                     )
                   }
                   onDelete={remove}
+                  canDelete={(alert) => canDeleteAlert(alert, role)}
                   onPerson={(id) => {
                     setRecipientDialog({ kind: "edit", id });
                     setSection("recipients");

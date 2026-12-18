@@ -5,6 +5,30 @@ import { XIcon } from "lucide-react";
 
 import { cn } from "@/registry/vianova/lib/utils";
 
+/** What a chip looks like, whether or not it can be removed. */
+const CHIP =
+  "bg-secondary text-secondary-foreground inline-flex max-w-full min-w-0 items-center gap-1 rounded-md py-0.5 text-xs font-medium";
+
+/**
+ * The chip on its own: a tag that is read, not edited.
+ *
+ * A field of chips and a table listing the same things should draw them the
+ * same way, or the table reads as a different kind of data -- Katell's note on
+ * the Alerts recipients, 30 Nov. This is the field's chip without its remove
+ * button, made from the same classes so the two cannot drift.
+ */
+export function Tag({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"span">) {
+  return (
+    <span data-slot="tag" className={cn(CHIP, "px-2", className)} {...props}>
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
 /**
  * Free-text tags: type, press Enter, get a chip.
  *
@@ -143,7 +167,7 @@ export function TagInput({
         <span
           key={tag}
           data-slot="tag-input-chip"
-          className="bg-secondary text-secondary-foreground inline-flex max-w-full min-w-0 items-center gap-1 rounded-md py-0.5 pr-1 pl-2 text-xs font-medium"
+          className={cn(CHIP, "pr-1 pl-2")}
         >
           <span className="truncate">{label(tag)}</span>
           <button
