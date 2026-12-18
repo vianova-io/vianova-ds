@@ -4899,9 +4899,33 @@ function ControlScreen({
               </Button>
               {keyOpen ? null : (
                 <MapControls
-                  /* No tile here: the basemap is a row of the key. */
-                  basemap={<></>}
-                  className="shadow-lg [&>div:last-child>button]:size-11"
+                  /*
+                   * The basemap is a control of the map, so it stands on
+                   * the map: under the key's button, over the zoom.
+                   *
+                   * It was a row at the foot of the key, which made the
+                   * key two things -- what the marks mean, and what they
+                   * are drawn on -- and put the second one two taps away,
+                   * behind a button whose icon says neither.
+                   *
+                   * The house tile at a thumb's size, 44 where the
+                   * desktop's is 64, and its three choices open to the
+                   * left: there is no room above it and the sheet is
+                   * below.
+                   */
+                  basemap={
+                    <BasemapSwitcher
+                      side="left"
+                      align="start"
+                      value={basemap}
+                      onValueChange={(next) => {
+                        setBasemap(next);
+                        setEpoch((n) => n + 1);
+                      }}
+                      className="rounded-lg shadow-lg [&>button]:size-11"
+                    />
+                  }
+                  className="flex-col items-end [&>div:last-child]:shadow-lg [&>div:last-child>button]:size-11"
                   onZoomIn={() => map?.zoomIn()}
                   onZoomOut={() => map?.zoomOut()}
                 />
@@ -4916,19 +4940,7 @@ function ControlScreen({
                    once the panel has a height to stop at. */
                 style={{ maxHeight: "calc(100% - var(--dock) - 80px)" }}
               >
-                <FloatingPanelBody className="p-3">
-                  {keyTabs}
-                  <div className="border-border mt-2 flex items-center justify-between gap-3 border-t pt-3 pl-1.5 text-sm">
-                    Basemap
-                    <BasemapSwitcher
-                      value={basemap}
-                      onValueChange={(next) => {
-                        setBasemap(next);
-                        setEpoch((n) => n + 1);
-                      }}
-                    />
-                  </div>
-                </FloatingPanelBody>
+                <FloatingPanelBody className="p-3">{keyTabs}</FloatingPanelBody>
               </FloatingPanel>
             ) : null}
           </div>
