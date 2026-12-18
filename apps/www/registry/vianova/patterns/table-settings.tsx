@@ -289,6 +289,7 @@ export function useTableView(
     groups,
     density: withDensity = false,
     defaultDensity = "expanded",
+    defaultHidden,
   }: {
     selection?: boolean;
     dates?: boolean;
@@ -296,19 +297,30 @@ export function useTableView(
     groups?: GroupOption[];
     density?: boolean;
     defaultDensity?: Density;
+    /**
+     * Columns the list opens without, by id.
+     *
+     * For a table that is narrower in one place than another: the column is
+     * still in the menu and one tick away, and "as it opens" -- what the dot
+     * on the button measures and what Reset goes back to -- means with these
+     * off. Read once, like every other default here.
+     */
+    defaultHidden?: readonly string[];
   } = {},
 ) {
   const [selecting, setSelecting] = React.useState(false);
-  const [hidden, setHidden] = React.useState<ReadonlySet<string>>(
-    () => new Set(),
+  const [opensWithout] = React.useState<ReadonlySet<string>>(
+    () => new Set(defaultHidden),
   );
+  const [hidden, setHidden] = React.useState<ReadonlySet<string>>(opensWithout);
   const [dates, setDates] = React.useState<DateDisplay>("relative");
   const [grouping, setGrouping] = React.useState<string>(UNGROUPED);
   const [density, setDensity] = React.useState<Density>(defaultDensity);
 
   const changed =
     selecting ||
-    hidden.size > 0 ||
+    hidden.size !== opensWithout.size ||
+    [...hidden].some((id) => !opensWithout.has(id)) ||
     dates !== "relative" ||
     grouping !== UNGROUPED ||
     density !== defaultDensity;
@@ -333,9 +345,7 @@ export function useTableView(
           else next.add(id);
           return next;
         }),
-      ...(selection
-        ? { selecting, onSelectingChange: setSelecting }
-        : {}),
+      ...(selection ? { selecting, onSelectingChange: setSelecting } : {}),
       ...(withDates ? { dates, onDatesChange: setDates } : {}),
       ...(groups
         ? { grouping, groupOptions: groups, onGroupingChange: setGrouping }
@@ -344,7 +354,7 @@ export function useTableView(
       changed,
       onReset: () => {
         setSelecting(false);
-        setHidden(new Set());
+        setHidden(opensWithout);
         setDates("relative");
         setGrouping(UNGROUPED);
         setDensity(defaultDensity);
