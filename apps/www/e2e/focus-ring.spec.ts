@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { BLOCKS, EXAMPLES, settle } from "./examples";
+import { BLOCKS, EXAMPLES, settle, waitForBlock } from "./examples";
 
 /**
  * A focus ring that an ancestor clips is a real accessibility defect, not a
@@ -35,9 +35,16 @@ const MAX_STOPS = 80;
 
 type Clip = { control: string; clipper: string; sides: string };
 
-async function auditPage(page: Page, url: string): Promise<Clip[]> {
+async function auditPage(page: Page, url: string, block?: string): Promise<Clip[]> {
   await page.goto(url);
   await settle(page);
+  // A block has to be mounted before the crawl starts, not during it. The
+  // sweep stops as soon as focus wraps back to its first stop, and the docs
+  // shell is only about ten stops -- so a block whose chunk arrives after
+  // those ten Tabs is never tabbed into at all, and the test passes having
+  // measured the shell. That is the dangerous direction for this file: a
+  // silent pass over the markup it exists to check. See `waitForBlock`.
+  if (block) await waitForBlock(page, block);
 
   const found: Clip[] = [];
   const seen = new Set<string>();
@@ -231,8 +238,8 @@ const report = (clipped: Clip[]) =>
 const THIRD_PARTY = /^canvas\.maplibregl-canvas/;
 
 test.describe("focus rings", () => {
-  const run = async (page: Page, url: string) => {
-    const clipped = (await auditPage(page, url)).filter((c) => !THIRD_PARTY.test(c.control));
+  const run = async (page: Page, url: string, block?: string) => {
+    const clipped = (await auditPage(page, url, block)).filter((c) => !THIRD_PARTY.test(c.control));
     expect(clipped, report(clipped)).toEqual([]);
   };
 
@@ -277,7 +284,7 @@ test.describe("focus rings", () => {
       test.use({ viewport });
       for (const block of BLOCKS)
         test(`block ${block} draws every focus ring in full`, ({ page }) =>
-          run(page, `/blocks/${block}`));
+          run(page, `/blocks/${block}`, block));
     });
   }
 });
