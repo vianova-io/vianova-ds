@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import {
-  CircleHelp,
+  Database,
   FileChartColumn,
-  Layers,
   Map,
+  Plus,
+  Scale,
   Settings,
-  ShieldCheck,
 } from "lucide-react";
 
 import {
@@ -24,14 +24,14 @@ import {
 // Omit `color` and the item falls back to `--sidebar-primary-ink`, which is
 // the whole of the single-colour case.
 const DESTINATIONS = [
-  { id: "map", label: "Map", icon: Map, color: "var(--tool-accent-5)" },
-  { id: "reports", label: "Reports", icon: FileChartColumn, color: "var(--tool-accent-6)" },
-  { id: "data", label: "Data Hub", icon: Layers, color: "var(--tool-accent-8)" },
-  { id: "regulations", label: "Regulations", icon: ShieldCheck, color: "var(--tool-accent-1)" },
+  { id: "maps", label: "Maps", icon: Map, color: "var(--tool-accent-7)" },
+  { id: "dashboards", label: "Dashboards", icon: FileChartColumn, color: "var(--tool-accent-6)" },
+  { id: "data", label: "Data Hub", icon: Database, color: "var(--tool-accent-3)" },
+  { id: "regulations", label: "Regulations", icon: Scale, color: "var(--tool-accent-8)" },
 ];
 
 export default function NavRailDefault() {
-  const [current, setCurrent] = React.useState("reports");
+  const [current, setCurrent] = React.useState("maps");
 
   return (
     <div className="flex h-[360px] w-full overflow-hidden rounded-lg border">
@@ -58,7 +58,7 @@ export default function NavRailDefault() {
           ))}
         </NavRailGroup>
         <NavRailFooter>
-          <NavRailItem label="Help" icon={<CircleHelp />} />
+          <NavRailItem label="Add tools" icon={<Plus />} />
           <NavRailItem label="Settings" icon={<Settings />} />
         </NavRailFooter>
       </NavRail>

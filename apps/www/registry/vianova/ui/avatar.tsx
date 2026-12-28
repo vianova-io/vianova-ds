@@ -129,7 +129,10 @@ function AvatarFallback({
         "group-data-[shape=square]/avatar:rounded-md",
         // Set by `color` on the root, so the tint lands on the one element
         // that is actually behind the initials.
-        "group-data-[color]/avatar:bg-(--avatar-fill) group-data-[color]/avatar:text-(--avatar-ink)",
+        // The ink is important because it belongs to the fill, not to the
+        // surroundings: a menu recolours everything in the row under the
+        // pointer, and in light that put black initials on a violet tile.
+        "group-data-[color]/avatar:bg-(--avatar-fill) group-data-[color]/avatar:text-(--avatar-ink)!",
         className,
       )}
       {...props}
