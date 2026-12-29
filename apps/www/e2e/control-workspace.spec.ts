@@ -28,6 +28,17 @@ import { settle } from "./examples";
  * report and close it; the phone test checks the form opens in the sheet.
  */
 
+/*
+ * The block mounts MapLibre and draws a fleet on it, and the longest tests
+ * here walk a whole case and scan it with axe on the way -- and one scan of
+ * this table is most of seven seconds. Alone they take a dozen seconds to
+ * seventeen; beside other workers they have run past the default thirty, on
+ * CI and here. The budget is raised for the fixture, to what the
+ * map-workspace suites give theirs, and not for any assertion: those keep
+ * their own five seconds.
+ */
+test.describe.configure({ timeout: 90_000 });
+
 const BLOCKING = new Set(["serious", "critical"]);
 
 const PHONE = { width: 390, height: 844 };
