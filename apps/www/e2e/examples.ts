@@ -82,6 +82,11 @@ export const NON_MAP_BLOCKS: string[] = [
   // in the table, opens a report, so the responsive suite measures that too.
   // Its own flows are driven by control-workspace.spec.ts.
   "control-workspace",
+  // A map with one road on it, and a dashboard behind a switch. No toolbar and
+  // no layers, so not the map workspace's shape. Nothing drills into a detail
+  // view: a part of the road opens a card beside the map. Its own flows are
+  // driven by rearview-mirror-workspace.spec.ts.
+  "rearview-mirror-workspace",
 ];
 
 /**
@@ -90,6 +95,7 @@ export const NON_MAP_BLOCKS: string[] = [
  * measured once rather than waiting forever for a row that never arrives.
  */
 const NO_DETAIL_VIEW = [
+  "rearview-mirror-workspace",
   "citizen-workspace",
   "reports-workspace",
   "operator-response-times-workspace",
