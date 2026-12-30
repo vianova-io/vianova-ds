@@ -224,6 +224,17 @@ const TRIPS_DATASET = "sample-mds-lisbon";
 const TRIPS_COLUMN = "provider_name";
 const LISBON: [number, number] = [-9.14, 38.735];
 
+function frameStreet(map: MapLibreMap, { bounds }: StreetHit) {
+  const [west, south, east, north] = bounds;
+  map.fitBounds(
+    [
+      [west, south],
+      [east, north],
+    ],
+    { padding: 96, maxZoom: 16, duration: 600 },
+  );
+}
+
 /** The first vertex of a WKT LINESTRING: where the trip started. */
 const FIRST_VERTEX = /\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/;
 
@@ -2062,8 +2073,18 @@ export function MapWorkspace({
   // otherwise show nothing at all. Keyed on the set of layers that are on, so
   // turning a second one on does not re-fly the camera.
   const lisbonOn = SAMPLE_FEEDS.some((f) => layerOn[f.id]);
-  React.useEffect(() => {
-    if (lisbonOn && map)
+  // A street picked before the map was ready. The list is built from the flows,
+  // which can land seconds ahead of the basemap, so the pick waits here and
+  // then takes the place of the opening flight.
+  const waitingStreetRef = React.useRef<StreetHit | null>(null);
+  // Layout, not passive: this has to run in the commit that hands `map` to
+  // `goToStreet`, or a pick made in between would be flown over.
+  React.useLayoutEffect(() => {
+    if (!map) return;
+    const street = waitingStreetRef.current;
+    waitingStreetRef.current = null;
+    if (street) frameStreet(map, street);
+    else if (lisbonOn)
       map.flyTo({ center: LISBON, zoom: 11.5, duration: 1200 });
   }, [lisbonOn, map]);
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -3224,14 +3245,8 @@ export function MapWorkspace({
    * what was asked for off the screen.
    */
   const goToStreet = (hit: StreetHit) => {
-    const [west, south, east, north] = hit.bounds;
-    mapRef.current?.fitBounds(
-      [
-        [west, south],
-        [east, north],
-      ],
-      { padding: 96, maxZoom: 16, duration: 600 },
-    );
+    if (map) frameStreet(map, hit);
+    else waitingStreetRef.current = hit;
     // Collapses on a hit, and only on the phone, where the field is covering
     // the map it was asked to fly.
     setSearchOpen(false);

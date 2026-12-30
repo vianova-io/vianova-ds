@@ -31,7 +31,26 @@ async function open(page: Page) {
   await settle(page);
   // The list is built from the flows, so there is nothing to offer until they
   // have landed. The meta line under the layer's name is what says they have.
-  await expect(block(page).getByText(/of 7,205 segments/)).toBeVisible();
+  // Parsing 2MB can outlast the default 5s on a slow runner.
+  await expect(block(page).getByText(/of 7,205 segments/)).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+/** Where the block's opening flight ends. */
+const LISBON: [number, number] = [-9.14, 38.735];
+/**
+ * The middle of Weststrasse. The map is created 0.05 degrees from here, so
+ * "somewhere over Zurich" would pass without the camera having moved.
+ */
+const WESTSTRASSE: [number, number] = [8.5774, 47.4123];
+
+async function pickWeststrasse(page: Page) {
+  await field(page).fill("weststrasse");
+  const first = block(page).getByRole("option").first();
+  await expect(first).toBeVisible();
+  await first.click();
+  await expect(block(page).getByRole("listbox")).toHaveCount(0);
 }
 
 test.describe("the street search", () => {
@@ -71,56 +90,58 @@ test.describe("the street search", () => {
   test("choosing one moves the camera to it", async ({ page }) => {
     await open(page);
 
+    /*
+     * The map is created over Zurich, where the flows are, and flies to Lisbon
+     * once it is ready, because the sample layers it opens with are there. Let
+     * that land first: a pick made before it does starts from Zurich, and then
+     * there is no distance to measure. The wait is for the fixture, so it gets
+     * a slow runner's budget; the assertions below keep theirs.
+     */
+    await expect
+      .poll(() => distanceFrom(page, LISBON), {
+        message: "the opening flight never reached Lisbon",
+        timeout: 30_000,
+      })
+      .toBeLessThan(0.01);
+
     const before = page.url();
-    await field(page).fill("weststrasse");
-    const first = block(page).getByRole("option").first();
-    await expect(first).toBeVisible();
+    await pickWeststrasse(page);
 
-    /*
-     * The camera, read off the canvas rather than off the URL -- this block
-     * does not write the view into the address bar, and the map is Zurich
-     * while the opening view is Lisbon, so a flight is the only way the
-     * Zurich tiles can be on screen at all.
-     */
-    const centreBefore = await mapCentre(page);
-    await first.click();
-    await expect(block(page).getByRole("listbox")).toHaveCount(0);
-
+    // Read off the map rather than the URL: this block does not write the view
+    // into the address bar. Polled until it arrives, not until it leaves.
     await expect
-      .poll(
-        async () => {
-          const now = await mapCentre(page);
-          return Math.hypot(now[0] - centreBefore[0], now[1] - centreBefore[1]);
-        },
-        {
-          message: "the camera never left the opening view",
-          timeout: 10_000,
-        },
-      )
-      .toBeGreaterThan(1);
-
-    /*
-     * Zurich, give or take the framing: 8.5E, 47.4N -- polled, because the
-     * poll above answers a different question. It asks whether the camera has
-     * left Lisbon, and that is true the moment the flight begins; a read taken
-     * straight after it catches the camera wherever that frame put it, which
-     * on half the runs here was somewhere over France. Arriving is the thing
-     * being tested, so wait for arrival.
-     */
-    await expect
-      .poll(
-        async () => {
-          const [lng, lat] = await mapCentre(page);
-          return Math.max(Math.abs(lng - 8.5), Math.abs(lat - 47.4));
-        },
-        {
-          message: "the camera never arrived over Zurich",
-          timeout: 10_000,
-        },
-      )
-      .toBeLessThan(1);
+      .poll(() => distanceFrom(page, WESTSTRASSE), {
+        message: "the camera never arrived at the street",
+        timeout: 10_000,
+      })
+      .toBeLessThan(0.01);
 
     expect(page.url()).toBe(before);
+  });
+
+  test("a street chosen before the map is ready is still where it goes", async ({
+    page,
+  }) => {
+    // The list needs only the flows, so on a slow connection it is usable well
+    // before the basemap. Holding the basemap makes that order certain.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/cartocdn\.com/, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await open(page);
+    await pickWeststrasse(page);
+    release();
+
+    // The pick used to be dropped, and the opening flight went to Lisbon.
+    await expect
+      .poll(() => distanceFrom(page, WESTSTRASSE), {
+        message: "the early pick never reached the camera",
+        timeout: 30_000,
+      })
+      .toBeLessThan(0.01);
   });
 
   test("a miss says so, rather than looking like a search not yet run", async ({
@@ -142,6 +163,12 @@ test.describe("the street search", () => {
     await expect(field(page)).toHaveAttribute("aria-expanded", "false");
   });
 });
+
+/** How far the camera is from a point, in degrees. */
+async function distanceFrom(page: Page, [lng, lat]: [number, number]) {
+  const now = await mapCentre(page);
+  return Math.hypot(now[0] - lng, now[1] - lat);
+}
 
 /** Where the map is looking, from MapLibre itself. */
 async function mapCentre(page: Page): Promise<[number, number]> {
