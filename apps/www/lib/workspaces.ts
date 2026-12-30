@@ -21,6 +21,7 @@ export const WORKSPACE_ORDER = [
   "regulations-workspace",
   "alerts-workspace",
   "control-workspace",
+  "rearview-mirror-workspace",
   "operator-response-times-workspace",
   "feeds-workspace",
 ];

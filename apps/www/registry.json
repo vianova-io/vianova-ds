@@ -462,6 +462,19 @@
       ]
     },
     {
+      "name": "sample-corridor-debrief",
+      "type": "registry:lib",
+      "title": "Sample Corridor Debrief",
+      "description": "Sample Corridor Debrief helpers.",
+      "files": [
+        {
+          "path": "registry/vianova/lib/sample-corridor-debrief.ts",
+          "type": "registry:lib",
+          "target": "@lib/sample-corridor-debrief.ts"
+        }
+      ]
+    },
+    {
       "name": "sample-datasets",
       "type": "registry:lib",
       "title": "Sample Datasets",
@@ -1137,6 +1150,48 @@
           "path": "registry/vianova/blocks/operator-response-times-workspace.tsx",
           "type": "registry:block",
           "target": "@components/blocks/operator-response-times-workspace.tsx"
+        }
+      ],
+      "meta": {
+        "status": "stable"
+      }
+    },
+    {
+      "name": "rearview-mirror-workspace",
+      "type": "registry:block",
+      "title": "Rearview Mirror workspace",
+      "description": "Rearview Mirror workspace layout, composed from Vianova components.",
+      "dependencies": [
+        "lucide-react",
+        "maplibre-gl",
+        "recharts"
+      ],
+      "registryDependencies": [
+        "@vianova/basemap-switcher",
+        "@vianova/basemaps",
+        "@vianova/button",
+        "@vianova/calendar",
+        "@vianova/chart",
+        "@vianova/css-color",
+        "@vianova/dialog",
+        "@vianova/dropdown-menu",
+        "@vianova/facet-filter",
+        "@vianova/input",
+        "@vianova/map-canvas",
+        "@vianova/map-controls",
+        "@vianova/popover",
+        "@vianova/sample-corridor-debrief",
+        "@vianova/segmented-control",
+        "@vianova/select",
+        "@vianova/slider",
+        "@vianova/tool-band",
+        "@vianova/utils"
+      ],
+      "files": [
+        {
+          "path": "registry/vianova/blocks/rearview-mirror-workspace.tsx",
+          "type": "registry:block",
+          "target": "@components/blocks/rearview-mirror-workspace.tsx"
         }
       ],
       "meta": {
