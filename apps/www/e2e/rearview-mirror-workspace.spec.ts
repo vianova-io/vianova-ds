@@ -112,3 +112,27 @@ test("both views pass axe on a desktop", async ({ page }) => {
   await settle(page);
   await hasNoBlockingViolations(page);
 });
+
+test("the dashboard opens with the answer, in halves on a wide screen", async ({
+  page,
+}) => {
+  const root = await open(page, DESKTOP);
+  await page.getByRole("radio", { name: "Dashboard" }).check({ force: true });
+  const card = (name: string) => root.getByRole("region", { name });
+  const answer = card("Time saved");
+  await expect(answer.getByRole("heading", { level: 2 })).toHaveText(
+    "The express lanes saved 21 min",
+  );
+  // The chart says the same two trips the large number is between.
+  await expect(answer.getByText("GP lanes 44 min")).toBeVisible();
+  await expect(answer.getByText("Express lanes 23 min")).toBeVisible();
+
+  const box = async (name: string) => (await card(name).boundingBox())!;
+  const beside = async () => {
+    const left = await box("Time saved");
+    return (await box("Speed through the day")).x >= left.x + left.width;
+  };
+  expect(await beside()).toBe(true);
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect.poll(beside).toBe(false);
+});

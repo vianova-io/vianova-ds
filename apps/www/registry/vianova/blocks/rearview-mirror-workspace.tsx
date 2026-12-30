@@ -84,6 +84,7 @@ import {
   ComposedChart,
   Line,
   ReferenceArea,
+  ReferenceDot,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -6154,10 +6155,11 @@ function Widget({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 pt-3">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-sm font-medium">
+          <h3 className="flex gap-2 text-sm font-medium">
+            {/* With the first line, where a title needs two. */}
             <Icon
               aria-hidden
-              className="text-muted-foreground size-4 shrink-0"
+              className="text-muted-foreground mt-0.5 size-4 shrink-0"
             />
             {title}
           </h3>
@@ -6224,14 +6226,15 @@ function KeyFigure({
       period={period}
       uses={uses}
     >
-      {/* On a phone the number is beside its line, so the card stays low. */}
-      <div className="flex flex-1 items-center justify-between gap-4 @xl:flex-col @xl:justify-center @xl:gap-1 @xl:py-1 @xl:text-center">
-        <div className="flex min-w-0 flex-col items-start gap-1 @xl:items-center">
+      {/* The number is beside its line, so the card stays low. Three in a row on
+          a tablet, or in half of a wide screen, are too narrow for that. */}
+      <div className="flex flex-1 items-center justify-between gap-4 @3xl:flex-col @3xl:items-start @3xl:gap-2 @5xl:flex-row @5xl:items-center @5xl:gap-4 @7xl:flex-col @7xl:items-start @7xl:gap-2">
+        <div className="flex min-w-0 flex-col items-start gap-1">
           <p
             className={
               value.length > 9
-                ? "text-muted-foreground py-1.5 text-base font-medium @xl:text-lg"
-                : "text-primary-ink text-3xl font-semibold tracking-tight tabular-nums @xl:text-4xl"
+                ? "text-muted-foreground py-1.5 text-base font-medium @5xl:text-lg"
+                : "text-primary-ink text-3xl font-semibold tracking-tight tabular-nums"
             }
           >
             {value}
@@ -6245,7 +6248,7 @@ function KeyFigure({
             </p>
           ) : null}
         </div>
-        <div className="w-2/5 shrink-0 text-center @xl:w-full @xl:max-w-64">
+        <div className="w-2/5 shrink-0 text-center @3xl:w-full @5xl:w-2/5 @7xl:w-full">
           <svg
             aria-hidden
             viewBox="0 0 100 38"
@@ -6426,24 +6429,200 @@ const speedOf = (rows: number[][], slot: number) =>
   (TRIP_MILES / tripTime(rows, slot)) * 3600;
 const tripOf = (rows: number[][], slot: number) => tripTime(rows, slot) / 60;
 
-/** The dashboard's heading and note, in the same words as the map. */
-function Summary() {
-  const answers = useAnswers();
-  const { measured, data, day, time, direction } = useView();
-  const say = (id: string) => answers.find((a) => a.id === id)!.answer;
+/** The top of the trip chart, in minutes. The longest trips take under 50, so
+ * the days share one scale, and the label over the line is clear of the curve. */
+const TRIP_TOP = 60;
+
+/** The day's trip times, with the gap of the chosen time drawn on them. */
+function TripDayChart({ narrowing }: { narrowing: Narrowing }) {
+  const { own, slot, trips } = useView();
+  const gp = keepsLane(narrowing, "gp");
+  const express = keepsLane(narrowing, "express");
+  const both = gp && express;
+  const data = React.useMemo(
+    () =>
+      Array.from({ length: SLOTS }, (_, t) => {
+        const gp = tripOf(own.times.gp, t);
+        const express = tripOf(own.times.express, t);
+        return { t, gp, express, band: [express, gp] };
+      }),
+    [own],
+  );
+  const now = data[slot]!;
+  const top = Math.max(TRIP_TOP, Math.ceil(now.gp / 15) * 15);
+  // Beside the line, on the side with more room.
+  const late = slot > SLOTS / 2;
+  const label = (value: string, dy: number) => ({
+    value,
+    position: (late ? "left" : "right") as "left" | "right",
+    offset: 8,
+    dy,
+    fill: "var(--foreground)",
+    className: "text-xs font-semibold tabular-nums",
+    stroke: "var(--card)",
+    strokeWidth: 4,
+    style: { paintOrder: "stroke" },
+  });
+  const dot = { x: slot, r: 0, stroke: "none", fill: "none" };
+
   return (
-    <div aria-live="polite" className="px-3 pt-1">
-      <h2 className="text-xl font-semibold tracking-tight text-balance">
-        {say("saved")}
-      </h2>
-      <p className="mt-1 text-sm text-pretty">
-        {isSame(day, YESTERDAY) ? "Yesterday" : shortDay.format(day)} at{" "}
-        {timePanelsClock(time)},{" "}
-        {direction === "north" ? "northbound" : "southbound"}.{" "}
-        {measured ? `${say("where")} ` : ""}
-        {say("why")} {data.note ?? ""}
-      </p>
-    </div>
+    <ChartContainer
+      config={NAMES}
+      // On a wide screen it is as tall as the cards beside it leave it.
+      className="aspect-auto h-52 w-full @3xl:h-72 @7xl:absolute @7xl:inset-0 @7xl:h-auto"
+    >
+      <ComposedChart
+        data={data}
+        margin={{ left: 0, right: 8, top: 12, bottom: 0 }}
+      >
+        <CartesianGrid vertical={false} />
+        {timeAxis}
+        <YAxis
+          tick={AXIS_INK}
+          width={28}
+          tickLine={false}
+          axisLine={false}
+          domain={[0, top]}
+          ticks={Array.from({ length: top / 15 + 1 }, (_, i) => i * 15)}
+        />
+        <ChartTooltip
+          content={
+            <Reading
+              title={(row) => timePanelsClock(Number(row.t) * 10)}
+              // The same whole minutes as the large number.
+              lines={(row) => {
+                const at = tripsAt(own, Number(row.t) * 10);
+                return [
+                  ...(gp ? [["GP lanes", `${at.gp} min`]] : []),
+                  ...(express ? [["Express lanes", `${at.express} min`]] : []),
+                  ...(both ? [["Saved", `${Math.max(0, at.saved)} min`]] : []),
+                ] as [string, string][];
+              }}
+            />
+          }
+        />
+        {both ? (
+          <Area
+            dataKey="band"
+            stroke="none"
+            fill="var(--primary)"
+            fillOpacity={0.14}
+            isAnimationActive={false}
+            activeDot={false}
+          />
+        ) : null}
+        {gp ? (
+          <Line
+            dataKey="gp"
+            stroke="var(--muted-foreground)"
+            strokeWidth={2}
+            dot={false}
+            isAnimationActive={false}
+          />
+        ) : null}
+        {express ? (
+          <Line
+            dataKey="express"
+            stroke="var(--primary)"
+            strokeWidth={2}
+            dot={false}
+            isAnimationActive={false}
+          />
+        ) : null}
+        <ReferenceLine x={slot} stroke="var(--foreground)" />
+        {both && trips.saved > 0 ? (
+          <ReferenceLine
+            segment={[
+              { x: slot, y: now.express },
+              { x: slot, y: now.gp },
+            ]}
+            stroke="var(--primary)"
+            strokeWidth={6}
+            strokeLinecap="round"
+          />
+        ) : null}
+        {gp ? (
+          <ReferenceDot
+            {...dot}
+            y={top}
+            label={label(`GP lanes ${trips.gp} min`, 4)}
+          />
+        ) : null}
+        {express ? (
+          <ReferenceDot
+            {...dot}
+            y={now.express}
+            label={label(`Express lanes ${trips.express} min`, 18)}
+          />
+        ) : null}
+      </ComposedChart>
+    </ChartContainer>
+  );
+}
+
+/** The answer, large, then where and why in the same words as the map. Beside
+ * it, the day it comes from. */
+function AnswerCard({ narrowing }: { narrowing: Narrowing }) {
+  const answers = useAnswers();
+  const { own, slot, trips, measured, data, day, time, direction } = useView();
+  const say = (id: string) => answers.find((a) => a.id === id)!.answer;
+  const saved = Math.max(0, trips.saved);
+  const usual = Math.round(
+    (tripTime(own.usual.gp, slot) - tripTime(own.usual.express, slot)) / 60,
+  );
+  const more = saved - usual;
+  return (
+    <Widget
+      icon={Timer}
+      title="Time saved"
+      uses={["time", "lanes"]}
+      note="Trip time in min, whole trip"
+      actions={measured ? <LaneKeys narrowing={narrowing} /> : null}
+    >
+      <div className="flex flex-1 flex-col gap-5 @3xl:flex-row @3xl:items-center @3xl:gap-6 @7xl:flex-col @7xl:items-stretch @7xl:gap-4">
+        <div
+          aria-live="polite"
+          className="@3xl:w-64 @3xl:shrink-0 @5xl:w-80 @5xl:pl-2 @7xl:grid @7xl:w-auto @7xl:grid-cols-[auto_minmax(0,1fr)] @7xl:items-center @7xl:gap-7"
+        >
+          <div>
+            {measured ? (
+              <>
+                <h2 className="text-base font-semibold tracking-tight">
+                  The express lanes saved{" "}
+                  <span className="text-primary-ink block text-6xl leading-[1.1] font-semibold tracking-tighter whitespace-nowrap tabular-nums @5xl:text-[5rem] @7xl:text-6xl">
+                    {saved} min
+                  </span>
+                </h2>
+                {/* Less saved is gray: red is only for slower than usual. */}
+                <p
+                  className={`mt-2 inline-block rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${more > 0 ? "bg-success-ink/5 text-success-ink dark:bg-success-ink/10" : "bg-muted text-muted-foreground"}`}
+                >
+                  {more === 0 ? "As usual" : `${signed(more, " min")} vs usual`}
+                </p>
+              </>
+            ) : (
+              <h2 className="text-muted-foreground text-2xl font-semibold tracking-tight">
+                Not measured
+              </h2>
+            )}
+          </div>
+          <p className="mt-3 text-sm text-pretty @7xl:mt-0">
+            {isSame(day, YESTERDAY) ? "Yesterday" : shortDay.format(day)} at{" "}
+            {timePanelsClock(time)},{" "}
+            {direction === "north" ? "northbound" : "southbound"}.{" "}
+            {measured ? `${say("where")} ` : ""}
+            {say("why")} {data.note ?? ""}
+          </p>
+        </div>
+        <div className="min-w-0 @3xl:flex-1 @7xl:relative @7xl:min-h-72 @7xl:*:h-full @7xl:*:content-center">
+          {measured ? (
+            <TripDayChart narrowing={narrowing} />
+          ) : (
+            <Missing>{NOT_MEASURED}</Missing>
+          )}
+        </div>
+      </div>
+    </Widget>
   );
 }
 
@@ -6452,14 +6631,11 @@ const mean = (values: number[]) =>
 const signed = (n: number, unit: string) =>
   `${n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n)}${unit}`;
 
-/** Four numbers for the chosen moment, each beside its usual. */
+/** The other numbers for the chosen moment, each beside its usual. */
 function KeyFigures({ narrowing }: { narrowing: Narrowing }) {
-  const { own, data, time, slot, trips, measured, direction } = useView();
+  const { own, data, time, slot, measured, direction } = useView();
   const days = DEBRIEF.slice(-SHOWN_DAYS);
 
-  const usual = Math.round(
-    (tripTime(own.usual.gp, slot) - tripTime(own.usual.express, slot)) / 60,
-  );
   const faster = (d: View["own"], of: "times" | "usual") =>
     Math.round(speedOf(d[of].express, slot) - speedOf(d[of].gp, slot));
   const incidents = (d: View["own"]) =>
@@ -6475,30 +6651,11 @@ function KeyFigures({ narrowing }: { narrowing: Narrowing }) {
   const shares = days.map(share);
   const usualShare = Math.round(mean(shares.filter((n) => n !== null)));
   const now = share(data);
-  const saved = Math.max(0, trips.saved);
   const quicker = faster(own, "times");
   const count = incidents(own);
 
   return (
-    <div className="grid gap-3 @xl:grid-cols-2 @xl:gap-4 @5xl:grid-cols-4">
-      <KeyFigure
-        icon={Timer}
-        title="Time saved"
-        uses={["time"]}
-        value={measured ? `${saved} min` : "Not measured"}
-        label={`Whole trip, at ${timePanelsClock(time)}`}
-        delta={
-          measured ? `${signed(saved - usual, " min")} vs usual` : undefined
-        }
-        good={saved === usual ? undefined : saved > usual}
-        trend={days.map((d) =>
-          d.tripMeasured
-            ? (tripTime(d[direction].times.gp, slot) -
-                tripTime(d[direction].times.express, slot)) /
-              60
-            : null,
-        )}
-      />
+    <div className="grid gap-3 @3xl:grid-cols-3 @3xl:gap-4 @7xl:gap-3">
       <KeyFigure
         icon={Gauge}
         title="Express lanes faster by"
@@ -6900,45 +7057,31 @@ function Dashboard(props: FilterBarProps) {
         ref={root}
         className="flex-1 space-y-4 px-4 pt-4 pb-4 @3xl:pt-0 @3xl:px-6 @3xl:pb-6"
       >
-        <Summary />
-        <KeyFigures narrowing={narrowing} />
-        <div className="grid gap-4 @4xl:grid-cols-2">
-          <Widget
-            icon={ChartLine}
-            title="Speed through the day"
-            uses={["lanes"]}
-            note="mph, whole trip"
-            actions={<LaneKeys narrowing={narrowing} />}
-          >
-            {measured ? (
-              <LanesChart
-                value={speedOf}
-                unit="mph"
-                gapName="Difference"
-                narrowing={narrowing}
-              />
-            ) : (
-              <Missing>{NOT_MEASURED}</Missing>
-            )}
-          </Widget>
-          <Widget
-            icon={ChartLine}
-            title="Trip time through the day"
-            uses={["lanes"]}
-            note="min, whole trip"
-            actions={<LaneKeys narrowing={narrowing} />}
-          >
-            {measured ? (
-              <LanesChart
-                value={tripOf}
-                unit="min"
-                gapName="Saved"
-                narrowing={narrowing}
-              />
-            ) : (
-              <Missing>{NOT_MEASURED}</Missing>
-            )}
-          </Widget>
+        {/* Two halves on a wide screen. Narrower, one under the other. */}
+        <div className="grid gap-4 @7xl:grid-cols-2">
+          <AnswerCard narrowing={narrowing} />
+          <div className="flex min-w-0 flex-col gap-4">
+            <KeyFigures narrowing={narrowing} />
+            <Widget
+              icon={ChartLine}
+              title="Speed through the day"
+              className="flex-1"
+              uses={["lanes"]}
+              note="mph, whole trip"
+              actions={<LaneKeys narrowing={narrowing} />}
+            >
+              {measured ? (
+                <LanesChart
+                  value={speedOf}
+                  unit="mph"
+                  gapName="Difference"
+                  narrowing={narrowing}
+                />
+              ) : (
+                <Missing>{NOT_MEASURED}</Missing>
+              )}
+            </Widget>
+          </div>
         </div>
         <DaysPanel onDayChange={onDayChange} />
         <SlowPanel
