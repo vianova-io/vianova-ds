@@ -67,6 +67,8 @@ import {
   CircleHelp,
   LayoutDashboard,
   Map as MapIcon,
+  Maximize,
+  Minimize,
 } from "lucide-react";
 import {
   LngLatBounds,
@@ -7207,6 +7209,68 @@ const MODES = [
   },
 ];
 
+/**
+ * The whole screen for the tool, and back.
+ *
+ * The page itself goes full screen, not the tool's element: menus and dialogs
+ * are drawn at the end of the page, and the browser would hide them. The tool
+ * then covers the page. Where the browser has no full screen, as on an iPhone,
+ * covering the page is all that happens.
+ */
+function useFullScreen(root: React.RefObject<HTMLElement | null>) {
+  const [full, setFull] = React.useState(false);
+  // Where the page was: without the tool in it, it is shorter and moves.
+  const scrolled = React.useRef(0);
+
+  React.useLayoutEffect(() => {
+    const element = root.current;
+    if (!full || !element) return;
+
+    // The covered page keeps still, and out of reach of the keyboard.
+    const covered: HTMLElement[] = [];
+    for (
+      let at: HTMLElement = element;
+      at.parentElement && at !== document.body;
+      at = at.parentElement
+    )
+      for (const other of at.parentElement.children)
+        if (other !== at && other instanceof HTMLElement && !other.inert) {
+          other.inert = true;
+          covered.push(other);
+        }
+    const { overflow } = document.documentElement.style;
+    document.documentElement.style.overflow = "hidden";
+
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    element.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      element.removeEventListener("keydown", onKey);
+      covered.forEach((other) => (other.inert = false));
+      document.documentElement.style.overflow = overflow;
+      if (document.fullscreenElement) void document.exitFullscreen();
+      requestAnimationFrame(() =>
+        window.scrollTo({ top: scrolled.current, behavior: "instant" }),
+      );
+    };
+  }, [full, root]);
+
+  const toggle = () => {
+    if (full) return setFull(false);
+    scrolled.current = window.scrollY;
+    setFull(true);
+    // Refused or missing: the tool still covers the page.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  return [full, toggle] as const;
+}
+
 /** Explains only what is on the page. Each new piece adds its own entry. */
 function HowItWorks({ shares }: { shares: boolean }) {
   return (
@@ -7362,6 +7426,8 @@ export function RearviewMirrorWorkspace({
     keepInAddress,
   );
   const [narrowing, setNarrowing] = React.useState<Narrowing>(EVERYTHING);
+  const root = React.useRef<HTMLDivElement>(null);
+  const [full, toggleFull] = useFullScreen(root);
   const main = React.useRef<HTMLElement>(null);
   const switchMode = (next: string) => {
     setMode(next);
@@ -7383,10 +7449,12 @@ export function RearviewMirrorWorkspace({
   );
   return (
     <div
+      ref={root}
       data-slot="rearview-mirror-workspace"
       className={cn(
         "bg-background border-border relative isolate flex h-[max(480px,75svh)] w-full overflow-hidden rounded-xl border md:h-[700px] lg:h-[760px]",
         className,
+        full && "fixed inset-0 z-50 h-dvh! w-full! rounded-none! border-0!",
       )}
     >
       <BluePrimary />
@@ -7401,23 +7469,33 @@ export function RearviewMirrorWorkspace({
           <ToolBand
             // Equal sides keep the title in the true centre. Without the room for
             // one row, it takes a second one inside the same white block.
-            className="bg-card border-border sticky top-0 z-30 grid h-auto shrink-0 grid-cols-[1fr_auto] gap-x-4 gap-y-0 py-1.5 @3xl:h-14 @3xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] @3xl:py-0"
+            className="bg-card border-border sticky top-0 z-30 grid h-auto shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0 @[23rem]:gap-x-4 py-1.5 @3xl:h-14 @3xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] @3xl:py-0"
             nav={
-              <div className="flex h-10 items-center gap-2">
+              <div className="flex h-10 min-w-0 items-center gap-2">
                 {navSlot}
                 <ToolBandTitle>Rearview Mirror</ToolBandTitle>
               </div>
             }
             actions={
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 @[23rem]:gap-2">
                 <SegmentedControl
                   aria-label="Mode"
                   items={MODES}
                   value={mode}
                   onValueChange={switchMode}
-                  className="h-9 w-auto pointer-coarse:h-11 [&>label]:h-full [&>label]:flex-auto [&>label]:px-2.5 [&>label]:py-0"
+                  className="h-9 w-auto pointer-coarse:h-11 [&>label]:h-full [&>label]:flex-auto [&>label]:px-1.5 [&>label]:py-0 @[23rem]:[&>label]:px-2.5"
                 />
                 <HowItWorks shares={keepInAddress} />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="pointer-coarse:size-11"
+                  aria-label={full ? "Exit full screen" : "Full screen"}
+                  title={full ? "Exit full screen" : "Full screen"}
+                  onClick={toggleFull}
+                >
+                  {full ? <Minimize /> : <Maximize />}
+                </Button>
               </div>
             }
           >
