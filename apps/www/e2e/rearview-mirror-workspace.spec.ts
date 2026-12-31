@@ -136,3 +136,63 @@ test("the dashboard opens with the answer, in halves on a wide screen", async ({
   await page.setViewportSize({ width: 1100, height: 800 });
   await expect.poll(beside).toBe(false);
 });
+
+test("full screen covers the page, keeps the moment, and comes back", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/blocks/rearview-mirror-workspace");
+  const root = page.locator("[data-slot=rearview-mirror-workspace]");
+  await expect(root).toBeVisible();
+  await settle(page);
+  await page.evaluate(() => window.scrollTo(0, 120));
+  const before = (await root.boundingBox())!;
+
+  await time(page).click();
+  await page.keyboard.type("17:10");
+  await page.keyboard.press("Enter");
+  await root.getByRole("button", { name: "Full screen", exact: true }).click();
+  const exit = root.getByRole("button", { name: "Exit full screen" });
+  await expect(exit).toBeVisible();
+  const covers = () =>
+    root.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return [x, y, width - innerWidth, height - innerHeight];
+    });
+  await expect.poll(covers).toEqual([0, 0, 0, 0]);
+  await expect(time(page)).toHaveValue("5:10 PM");
+  // The site's own header is behind, and out of the keyboard's reach.
+  const reachable = () =>
+    page
+      .getByRole("link", { name: "Vianova DS" })
+      .evaluate((el) => !el.closest("[inert]"));
+  expect(await reachable()).toBe(false);
+
+  // What opens over the tool is still on top of it.
+  await root.getByRole("button", { name: "How it works" }).click();
+  const close = page.getByRole("dialog").getByRole("button", { name: "Close" });
+  await close.click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await exit.click();
+  await expect
+    .poll(async () => (await root.boundingBox())!.y)
+    .toBeCloseTo(before.y, 0);
+  expect((await root.boundingBox())!.height).toBe(before.height);
+  expect(await reachable()).toBe(true);
+  await expect(time(page)).toHaveValue("5:10 PM");
+});
+
+test("on a phone the full screen button fits in the bar", async ({ page }) => {
+  // As narrow as the design system's own page leaves it.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/blocks/rearview-mirror-workspace");
+  const root = page.locator("[data-slot=rearview-mirror-workspace]");
+  await expect(root).toBeVisible();
+  await settle(page);
+  const button = (await root
+    .getByRole("button", { name: "Full screen", exact: true })
+    .boundingBox())!;
+  const block = (await root.boundingBox())!;
+  expect(button.x + button.width).toBeLessThanOrEqual(block.x + block.width);
+});
