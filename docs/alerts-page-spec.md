@@ -22,9 +22,19 @@ screen, with everything from the call of 26 Nov and her DM added:
 - A repeat is set the way a Gmail event is.
 - A no-parking alert starts on its rule, in Regulations, and is handled here.
 
+### And on 30 Nov, from Katell's review of the page
+
+- **Where an alert comes from is a column, Source**, reading *Regulations* or
+  *Alerts*. It was a *Reported device* badge under the name. The row is the
+  regulation's, so it is named after the tool that made it.
+- **Only an admin or the alert's creator can delete it.** §4.
+- **Every delete asks first**, a ticked batch included.
+- **The alerts a recipient gets are tags** in the Recipients table, the same
+  grey chips as in the recipient's dialog, without the remove button. §7.
+
 ## 2. Two kinds of row
 
-| | Alert | Reported device |
+| | Alert | Regulations alert |
 |---|---|---|
 | Made | Here, with **Create alert** | By the **Alerts** switch on a no-parking rule, in Regulations |
 | What it does | Sends an e-mail | Files a reported device with its lifecycle, and sends the e-mail |
@@ -41,8 +51,9 @@ effect at once, without the regulation's Save.
 - **It is only drawn for scopes that have both the Alerts tool and the
   Reported devices tool** (call of 26 Nov). The host works that out and
   passes it as the `alerts` prop.
-- **The rows follow the switches.** A rule whose switch is on has a Reported
-  device row on the Alerts page; switching it off, or deleting the rule,
+- **The rows follow the switches.** A rule whose switch is on has a row on
+  the Alerts page, with *Regulations* as its source; switching it off, or
+  deleting the rule,
   removes the row. A row that already exists keeps its recipients and its
   on/off. A new one starts with every operator's mailbox as its recipients.
 
@@ -53,7 +64,7 @@ type WatchType = "battery" | "idle" | "available" | "cap" | "parked" | "no_parki
 
 type Alert = {
   id: string;
-  kind: "alert" | "report";   // "report" = made by a rule, badged Reported device
+  kind: "alert" | "report";   // "report" = made by a rule; Source reads Regulations
   name: string;
   watch: WatchType;
   threshold: number;          // %, hours or vehicles, by watch
@@ -110,10 +121,14 @@ The tool's band carries its name and **Create alert**. Under it, two tabs with
 counts — **Alerts** and **Recipients** — the way Feeds draws *Your feeds* and
 *Catalogue*.
 
-Columns, as in Katell's prototype: **Name** · Created by · Created · Sent to ·
-Last sent · On.
+Columns, as in Katell's prototype, plus Source: **Name** · Source · Created by ·
+Created · Sent to · Last sent · On.
 
 - The name links into the editor.
+- **Source** is a grey tag: *Regulations* for an alert made by a rule's
+  switch, *Alerts* for one made here. It can be hidden like any other column.
+  Sorting and filtering on it are not built; the column is where they would
+  go.
 - **Created by** is the shared creator cell every workspace list uses: a mark,
   the name, and the address under it. The platform's own rows get a square
   mark and no address.
@@ -126,9 +141,15 @@ Last sent · On.
   the chip opens the whole list for that alert, with *Open the alert* in its
   footer. An address with no VIP account is shown as text, not a link.
 - **On** is a switch on every row, a rule's alert included.
-- **A bin at the end of every row** deletes that alert, after a confirmation.
+- **A bin at the end of a row** deletes that alert, after a confirmation.
   A rule's alert has none: it goes when its switch does, on the rule.
-- A row made by a rule carries a **Reported device** badge under its name.
+- **Who may delete.** An admin, any alert; anyone else, only the alerts they
+  made. An alert the viewer may not delete has no bin, cannot be ticked for
+  the bulk Delete, and has no Delete in its editor. The host passes who is
+  looking as `role` (`"admin"` or `"member"`) and marks the viewer's own
+  alerts with `mine`. Editing and switching on or off are not restricted:
+  question 9.
+- **The bulk Delete asks too**, naming how many.
 - Filter: search, and All / On / Off.
 - **A settings menu at the end of the toolbar**, the same one every workspace
   list has. It turns **Select rows** on (tick boxes, with a bulk Delete),
@@ -206,7 +227,7 @@ Over it: *If it ran now, this e-mail would list 12 vehicles.*
 **From the backend:** that count is the alert API's preview count. In the
 block it is an estimate that only moves the right way.
 
-**A Reported device alert** opens in the same panel with the rule in place of
+**A Regulations alert** opens in the same panel with the rule in place of
 *What to watch* and the number, the rule's zones listed and not editable, no
 Vehicles section, the schedule stated (hourly, each vehicle once), and
 Recipients and the switch editable. *Open the regulation* is offered when the
@@ -298,6 +319,8 @@ recipient** in the band.
   are behind *Select rows* in the same settings menu as on the alerts list.
 - A name in the alerts list's *Sent to* column, or in its *+ N more* dialog,
   opens that recipient here.
+- **Gets these alerts** lists each alert as a grey tag, the dialog's chip
+  without its remove button. A tag opens its alert.
 
 **From the backend:** editing a contact's address must carry their alert
 memberships, and saving a recipient sets their memberships across N alerts in
@@ -317,7 +340,9 @@ honestly. A rule's alert is offered in *Gets these alerts* like any other.
 | 7 | Vehicles and operators take several values here; the prototype took one. OK? | Katell |
 | 11 | Filters: the column lists in §3 are my reading of the MDS feed and the availability table. Which columns can the alert query really filter on? | Jimmy |
 | 8 | Hours 06:00–20:00 rather than all 24 — deliberate? | Katell |
-| 9 | Permissions: who may edit or delete someone else's alert? | Katell |
+| 9 | Permissions: delete is settled (an admin, or the creator; Katell, 30 Nov). Who may **edit** someone else's alert, or switch it off? Today anyone can | Katell |
+| 12 | A recipient with no VIP account: a third type, *Guest* ("Invité"), who only gets e-mails, or the read-only invitation a new Member gets today? Katell raised both on 30 Nov | Jimmy |
+| 13 | Updating a rule's alert: Katell asked whether it should go through the regulation. Today recipients and on/off are edited here and *Open the regulation* is offered for the rest. Keep, or make the row open the regulation? | Katell |
 | 10 | Delivery failure: is there a state for an e-mail that did not arrive? | Jimmy |
 
 ## 9. States the block already draws
