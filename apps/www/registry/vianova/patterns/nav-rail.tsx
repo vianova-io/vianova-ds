@@ -226,6 +226,27 @@ export function useNavRailCollapsed(): boolean {
 /* -------------------------------------------------------------------------- */
 
 /**
+ * The rail's side insets, the same in both widths, so nothing can move.
+ *
+ * The rail is 64 with a 1px border, so 10 on the left and 9 on the right leave
+ * exactly 44: collapsed, an item is a square. Open, the same insets hold and
+ * only the row's right edge travels, with the rail's.
+ */
+const INSET = "pr-[9px] pl-2.5";
+
+/** A row. The padding around its 36px icon column is each row's own: 4px in
+ *  all, less the border where the row has one. */
+const ROW_BOX = "w-full gap-2.5 overflow-hidden";
+
+/** What a narrow rail has no room for. Faded, not unmounted, so the rail
+ *  closes over it instead of emptying first. */
+const rowText = (collapsed: boolean) =>
+  cn(
+    "transition-opacity duration-150 motion-reduce:transition-none",
+    collapsed && "pointer-events-none opacity-0",
+  );
+
+/**
  * The standing rail down the left of a Solution: the few places you can go,
  * always visible, never more than one click away.
  *
@@ -244,18 +265,16 @@ export function useNavRailCollapsed(): boolean {
  * This one is a rail that can show labels, which is the other way round: the
  * collapsed form is the canonical one and the expanded form borrows from it.
  *
- * At 256px an active row can be a filled bar and read as one; at 44px the
- * same fill is a chip, and the usual fix is a coloured stroke pinned to the
- * rail's edge. That stroke is a third thing to draw, it dictates the rail's
- * left padding, and it says nothing the icon's own colour does not already
- * say. So the rail does without it in both widths: the active destination is
- * the one whose icon is `sidebar-primary`.
+ * The active destination is a `sidebar-accent` tile with its icon in the
+ * item's own colour: a 44px square in the strip, the whole row when open.
+ * VIP Solutions adds a bar on the leading edge. That was tried here and
+ * dropped by choice, as were a tinted tile and a solid one.
+ * The cost is known. The tile is about 1.2:1 against a dark rail and 1.05:1
+ * against a light one, so in the strip the icon's colour does most of the
+ * work. `aria-current="page"` carries the state for anyone not looking.
  *
- * The soft `sidebar-accent` tile stays, and is not decoration. Against the
- * rail it is only about 1.1:1, so it is no good as a contrast cue -- but it
- * is a non-colour one, which is what keeps the active state from resting on
- * hue alone (WCAG 1.4.1). `aria-current="page"` carries it for anyone not
- * looking at either.
+ * Every row has one 36px icon column, the size of the avatars at the two ends
+ * of the rail, so identities and destinations share an axis in both widths.
  *
  * Items are 44px, not the 36px control ladder. The rail is the one piece of
  * chrome that gets used on a tablet in a van, and 44px is the touch target
@@ -295,8 +314,8 @@ export function NavRail({
           // closer to 2.8. The ink half is the per-theme value that stays
           // readable on both, and that distinction is the whole reason it exists.
           "[--nav-rail-accent:var(--sidebar-primary-ink)]",
-          "bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full shrink-0 flex-col gap-1 border-r py-2 transition-[width] duration-200",
-          narrow ? "w-16 items-center" : "w-64",
+          "bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full shrink-0 flex-col gap-1 border-r py-2 transition-[width] duration-200 motion-reduce:transition-none",
+          narrow ? "w-16" : "w-64",
           className,
         )}
         {...props}
@@ -321,7 +340,9 @@ export function NavRailHeader({
       data-slot="nav-rail-header"
       className={cn(
         "flex h-11 w-full shrink-0 items-center",
-        collapsed ? "justify-center" : "px-1.5",
+        INSET,
+        // For a bare mark. A switcher fills the row, so this never moves it.
+        collapsed && "justify-center",
         className,
       )}
       {...props}
@@ -329,14 +350,13 @@ export function NavRailHeader({
   );
 }
 
-/** Two letters from a name, for an avatar with no image behind it. */
+/** Two letters from a name, for an avatar with no image behind it: one from
+ *  each of the first two words, or the first two of a single word. */
 function autoInitials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const words = name.trim().split(/\s+/);
+  const letters =
+    words.length > 1 ? words.map((word) => word[0]).join("") : (words[0] ?? "");
+  return letters.slice(0, 2).toUpperCase();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -395,8 +415,8 @@ export function NavRailSwitcher({
       <DropdownMenuTrigger
         data-slot="nav-rail-switcher"
         className={cn(
-          "hover:bg-sidebar-accent focus-visible:ring-sidebar-ring/50 flex h-11 min-w-0 items-center rounded-lg text-left transition-colors outline-none focus-visible:ring-3",
-          collapsed ? "w-11 justify-center" : "w-full gap-2.5 px-2",
+          "hover:bg-sidebar-accent focus-visible:ring-sidebar-ring/50 flex h-11 min-w-0 items-center rounded-md px-1 text-left transition-colors outline-none focus-visible:ring-3",
+          ROW_BOX,
           className,
         )}
         aria-label={label ?? `${name}. Switch`}
@@ -415,26 +435,30 @@ export function NavRailSwitcher({
             {fallback}
           </AvatarFallback>
         </Avatar>
-        {collapsed ? null : (
-          <>
-            <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate text-sm font-semibold">
-                {name}
-              </span>
-              {caption ? (
-                <span className="text-sidebar-foreground/70 block truncate text-xs">
-                  {caption}
-                </span>
-              ) : null}
+        <span
+          aria-hidden={collapsed || undefined}
+          className={cn("min-w-0 flex-1 leading-tight", rowText(collapsed))}
+        >
+          <span className="block truncate text-sm font-semibold">{name}</span>
+          {caption ? (
+            <span className="text-sidebar-foreground/70 block truncate text-xs">
+              {caption}
             </span>
-            <ChevronsUpDown className="text-sidebar-foreground/70 size-3.5 shrink-0" />
-          </>
-        )}
+          ) : null}
+        </span>
+        <ChevronsUpDown
+          className={cn(
+            "text-sidebar-foreground/70 size-3.5 shrink-0",
+            rowText(collapsed),
+          )}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align={align}
         side={collapsed ? "right" : "bottom"}
-        className="w-72"
+        // The open rail's row, 256 less its border and insets. Not the anchor's
+        // width: collapsed, the anchor is a 44px square with no room for names.
+        className="w-59"
       >
         {children}
       </DropdownMenuContent>
@@ -468,9 +492,10 @@ export function NavRailSwitcherItem({
   const fallback = initials ?? autoInitials(name);
   return (
     <DropdownMenuItem className={cn("gap-2.5", className)} {...props}>
-      <Avatar shape="square" color={color} className="shrink-0">
+      {/* The trigger's avatar exactly: picking one must not change its mark. */}
+      <Avatar shape="square" size="md" color={color} className="shrink-0">
         {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-        <AvatarFallback className="text-xs font-semibold">
+        <AvatarFallback className="text-sm font-semibold">
           {fallback}
         </AvatarFallback>
       </Avatar>
@@ -500,13 +525,12 @@ export function NavRailGroup({
   className,
   ...props
 }: React.ComponentProps<"ul">) {
-  const collapsed = useNavRailCollapsed();
   return (
     <ul
       data-slot="nav-rail-group"
       className={cn(
-        "flex min-h-0 w-full flex-col gap-1 overflow-x-hidden overflow-y-auto px-1.5 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        collapsed && "items-center",
+        "flex min-h-0 w-full flex-col gap-0.5 overflow-x-hidden overflow-y-auto py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        INSET,
         className,
       )}
       {...props}
@@ -524,13 +548,15 @@ export function NavRailFooter({
   className,
   ...props
 }: React.ComponentProps<"ul">) {
-  const collapsed = useNavRailCollapsed();
   return (
     <ul
       data-slot="nav-rail-footer"
       className={cn(
-        "mt-auto flex w-full shrink-0 flex-col gap-1 px-1.5 pt-1",
-        collapsed && "items-center",
+        "mt-auto flex w-full shrink-0 flex-col gap-0.5 pt-1",
+        INSET,
+        // Setup and chrome, a step quieter than the places above. An item
+        // that is active keeps its colour.
+        "[&_:not([aria-current])>[data-slot=nav-rail-glyph]]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -542,15 +568,13 @@ export function NavRailSeparator({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  const collapsed = useNavRailCollapsed();
   return (
     <div
       data-slot="nav-rail-separator"
       role="separator"
       aria-orientation="horizontal"
       className={cn(
-        "bg-sidebar-border my-1 h-px shrink-0",
-        collapsed ? "w-8" : "mx-1.5 w-[calc(100%-0.75rem)]",
+        "bg-sidebar-border my-1 mr-[9px] ml-2.5 h-px shrink-0",
         className,
       )}
       {...props}
@@ -578,8 +602,8 @@ export function NavRailSeparator({
  * colour it has never seen. A rail that passes nothing falls back to the
  * sidebar primary, which is the whole of the single-colour case.
  *
- * Only the ACTIVE item spends it. A rail that paints all eight Tools in all
- * eight colours at rest has no colour left to say which one you are in.
+ * Only the ACTIVE item spends it, on its icon. A rail that paints all
+ * eight Tools in all eight colours at rest has no colour left to say which one you are in.
  *
  * Use `--tool-accent-1` through `--tool-accent-8`. They exist for exactly
  * this and nothing else, and they are theme-aware, which a Tool colour has to
@@ -641,6 +665,18 @@ export function NavRailItem({
     </span>
   ) : null;
 
+  const glyph = (
+    <span
+      data-slot="nav-rail-glyph"
+      className={cn(
+        "flex size-9 shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5",
+        active && "text-[var(--nav-rail-accent)]",
+      )}
+    >
+      {icon}
+    </span>
+  );
+
   const element = useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(
@@ -651,44 +687,33 @@ export function NavRailItem({
           // the scrollport edge, which cuts the ring off flush -- the exact
           // defect e2e/focus-ring.spec.ts exists to catch, and it caught this.
           // The scroll margin keeps the ring inside the group's own padding.
-          "relative flex h-11 scroll-my-1.5 items-center rounded-lg border border-transparent bg-clip-padding transition-colors outline-none",
-          collapsed
-            ? "w-11 justify-center"
-            : "w-full gap-2.5 px-2 text-sm font-medium",
-          "text-sidebar-foreground/70 hover:bg-sidebar-accent",
+          "relative flex h-11 scroll-my-1.5 items-center rounded-md border border-transparent px-[3px] transition-colors outline-none",
+          "text-sm font-medium",
+          ROW_BOX,
+          "text-sidebar-foreground hover:bg-sidebar-accent",
           "focus-visible:border-sidebar-ring focus-visible:ring-sidebar-ring/50 focus-visible:ring-3",
           "disabled:pointer-events-none disabled:opacity-50",
-          // The whole active treatment, and all of it: a quiet surface and a
-          // coloured glyph. Nothing is pinned to the rail's edge.
-          //
-          // Hover is split rather than shared. Both states take the same
-          // surface, so if hover also set the foreground it would drain the
-          // colour out of the active item the moment the pointer crossed it --
-          // the one item whose colour is the entire point.
-          active
-            ? "bg-sidebar-accent text-[var(--nav-rail-accent)]"
-            : "hover:text-sidebar-foreground",
-          "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+          active && "bg-sidebar-accent text-sidebar-accent-foreground",
           className,
         ),
-        children: collapsed ? (
+        children: (
           <>
-            {icon}
-            {count}
-          </>
-        ) : (
-          <>
-            {icon}
+            {glyph}
+            {/* Hidden from assistive tech while faded: `aria-label` names it. */}
             <span
-              className={cn(
-                "truncate",
-                active && "text-sidebar-accent-foreground",
-              )}
+              aria-hidden={collapsed || undefined}
+              className={cn("truncate", rowText(collapsed))}
             >
               {label}
             </span>
             {hint ? (
-              <kbd className="text-sidebar-foreground/60 ml-auto text-xs font-normal">
+              <kbd
+                aria-hidden={collapsed || undefined}
+                className={cn(
+                  "text-sidebar-foreground/60 ml-auto text-xs font-normal",
+                  rowText(collapsed),
+                )}
+              >
                 {hint}
               </kbd>
             ) : null}
@@ -706,17 +731,16 @@ export function NavRailItem({
       },
       props,
     ),
-    render: collapsed ? <TooltipTrigger render={render} /> : render,
+    render: <TooltipTrigger render={render} />,
     state: { slot: "nav-rail-item", active },
   });
 
-  if (!collapsed) {
-    return <li className="flex w-full">{element}</li>;
-  }
-
+  /* The same tree in both widths, with the tooltip switched off while the
+     label is on screen. A tree that differed would remount the item, and the
+     button that collapses the rail would lose the focus that pressed it. */
   return (
-    <li className="flex w-full justify-center">
-      <Tooltip>
+    <li className="flex w-full">
+      <Tooltip disabled={!collapsed}>
         {element}
         <TooltipContent side="right" align="center" sideOffset={8}>
           {label}
@@ -865,25 +889,35 @@ export function NavRailAccount({
 
   return (
     <Popover>
-      <PopoverTrigger
-        className={cn(
-          /* The same box as an item: the account is the last entry in the
-             rail and sits on its axis, at its row height. */
-          "hover:bg-sidebar-accent focus-visible:ring-sidebar-ring/50 flex h-11 min-w-0 items-center rounded-lg transition-colors outline-none focus-visible:ring-3",
-          collapsed ? "w-11 justify-center" : "w-full gap-2.5 px-2",
-          className,
-        )}
-        aria-label="Account"
+      {/* Its own inset, so a host cannot set it off the rail's axis. */}
+      <div
+        data-slot="nav-rail-account"
+        className={cn("w-full shrink-0", INSET)}
       >
-        {/* Round rather than square, and 36 like the switcher at the other
-            end of the rail: the two identities are the same kind of thing,
-            and the rail should not say one matters more. */}
-        <Avatar size="md" color={color} className="shrink-0">
-          {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
-          <AvatarFallback className="text-sm">{fallback}</AvatarFallback>
-        </Avatar>
-        {collapsed ? null : (
-          <span className="min-w-0 text-left leading-tight">
+        <PopoverTrigger
+          className={cn(
+            /* The same box as an item: the account is the last entry in the
+               rail and sits on its axis, at its row height. */
+            "hover:bg-sidebar-accent focus-visible:ring-sidebar-ring/50 flex h-11 min-w-0 items-center rounded-md px-1 transition-colors outline-none focus-visible:ring-3",
+            ROW_BOX,
+            className,
+          )}
+          aria-label="Account"
+        >
+          {/* Round rather than square, and 36 like the switcher at the other
+              end of the rail: the two identities are the same kind of thing,
+              and the rail should not say one matters more. */}
+          <Avatar size="md" color={color} className="shrink-0">
+            {avatarUrl ? <AvatarImage src={avatarUrl} alt="" /> : null}
+            <AvatarFallback className="text-sm">{fallback}</AvatarFallback>
+          </Avatar>
+          <span
+            aria-hidden={collapsed || undefined}
+            className={cn(
+              "min-w-0 text-left leading-tight",
+              rowText(collapsed),
+            )}
+          >
             <span className="block truncate text-sm">{name}</span>
             {email ? (
               <span className="text-sidebar-foreground/70 block truncate text-xs">
@@ -891,8 +925,8 @@ export function NavRailAccount({
               </span>
             ) : null}
           </span>
-        )}
-      </PopoverTrigger>
+        </PopoverTrigger>
+      </div>
 
       <PopoverContent
         align="start"
